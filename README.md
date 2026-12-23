@@ -1,1 +1,30 @@
-# plot-plannet
+# Plot Planet
+
+A first-person, low-poly building game for PC. The full design is in `PLAN.md`, and what works
+so far is in `PROGRESS.md`.
+
+## Open the project
+
+1. Download [Godot 4.7.2](https://github.com/godotengine/godot/releases/tag/4.7.2-stable)
+   (standard version, not .NET).
+2. In Godot, choose **Import** and pick `project.godot`.
+3. Press F5 to play.
+
+## Run the tests
+
+In a Command Prompt in this folder, with your own path to the Godot **console** exe:
+
+```bat
+set "GODOT=C:\Godot\Godot_v4.7.2-stable_win64_console.exe"
+tools\run_tests.bat
+```
+
+## Export the game
+
+In Godot, choose **Editor > Manage Export Templates** and install the 4.7.2 templates once. Then:
+
+```bat
+tools\export_windows.bat
+```
+
+The game is written to `exports\windows\PlotPlanet.exe`.
