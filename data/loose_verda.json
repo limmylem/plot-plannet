@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "per_chunk": {
+    "coast": {"stick": 3, "rock": 5, "fibre_plant": 2},
+    "mountains": {"stick": 2, "rock": 14, "fibre_plant": 1},
+    "snow": {"stick": 6, "rock": 6, "fibre_plant": 2},
+    "jungle": {"stick": 9, "rock": 3, "fibre_plant": 16},
+    "desert": {"stick": 2, "rock": 9, "fibre_plant": 2},
+    "swamp": {"stick": 7, "rock": 3, "fibre_plant": 16},
+    "forest": {"stick": 14, "rock": 5, "fibre_plant": 8},
+    "meadow": {"stick": 9, "rock": 8, "fibre_plant": 9}
+  },
+  "types": {
+    "stick": {
+      "name": "Stick", "gives": "wood", "min": 1, "max": 3,
+      "model": [
+        {"shape": "cylinder", "size": [0.07, 0.8, 0.07], "at": [0, 0.05, 0], "tilt": [0, 0, 88], "color": "#8A6340"},
+        {"shape": "cylinder", "size": [0.05, 0.35, 0.05], "at": [0.1, 0.08, 0.1], "tilt": [50, 0, 60], "color": "#7A5636"}
+      ]
+    },
+    "rock": {
+      "name": "Rock", "gives": "stone", "min": 1, "max": 3,
+      "model": [
+        {"shape": "ball", "size": [0.42, 0.28, 0.36], "at": [0, 0.08, 0], "color": "#96938D"},
+        {"shape": "ball", "size": [0.22, 0.18, 0.2], "at": [0.24, 0.05, 0.08], "color": "#827F7A"}
+      ]
+    },
+    "fibre_plant": {
+      "name": "Fibre plant", "gives": "fibre", "min": 1, "max": 3,
+      "model": [
+        {"shape": "cone", "size": [0.12, 0.75, 0.12], "at": [0, 0.35, 0], "color": "#B9CF72"},
+        {"shape": "cone", "size": [0.11, 0.65, 0.11], "at": [0.12, 0.28, 0.04], "tilt": [8, 0, -22], "color": "#A6BE62"},
+        {"shape": "cone", "size": [0.11, 0.6, 0.11], "at": [-0.1, 0.27, 0.08], "tilt": [18, 0, 20], "color": "#C4D883"},
+        {"shape": "cone", "size": [0.1, 0.6, 0.1], "at": [0, 0.27, -0.12], "tilt": [-24, 0, 4], "color": "#9DB55A"}
+      ]
+    }
+  }
+}

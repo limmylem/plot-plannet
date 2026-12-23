@@ -72,6 +72,17 @@ func read_summary() -> Dictionary:
 	return {}
 
 
+## Deletes a folder and everything in it.
+static func remove_folder(path: String) -> void:
+	if not DirAccess.dir_exists_absolute(path):
+		return
+	for folder_name: String in DirAccess.get_directories_at(path):
+		remove_folder(path.path_join(folder_name))
+	for file: String in DirAccess.get_files_at(path):
+		DirAccess.remove_absolute(path.path_join(file))
+	DirAccess.remove_absolute(path)
+
+
 func _read_save(number: int) -> Dictionary:
 	var manifest: Dictionary = _read_manifest(number)
 	if manifest.is_empty():
@@ -130,7 +141,7 @@ func _remove_oldest() -> void:
 		# Renamed first, so a half-deleted save is never mistaken for a real one.
 		var temp: String = folder.path_join("%sold_%06d" % [TEMP_PREFIX, number])
 		if _rename(_path_of(number), temp):
-			_remove_folder(temp)
+			remove_folder(temp)
 
 
 func _clear_unfinished() -> void:
@@ -138,7 +149,7 @@ func _clear_unfinished() -> void:
 		return
 	for name: String in DirAccess.get_directories_at(folder):
 		if name.begins_with(TEMP_PREFIX):
-			_remove_folder(folder.path_join(name))
+			remove_folder(folder.path_join(name))
 
 
 func _write_file(path: String, bytes: PackedByteArray) -> bool:
@@ -152,12 +163,6 @@ func _write_file(path: String, bytes: PackedByteArray) -> bool:
 
 func _rename(from: String, to: String) -> bool:
 	return DirAccess.rename_absolute(from, to) == OK
-
-
-func _remove_folder(path: String) -> void:
-	for file: String in DirAccess.get_files_at(path):
-		DirAccess.remove_absolute(path.path_join(file))
-	DirAccess.remove_absolute(path)
 
 
 func _hash(bytes: PackedByteArray) -> String:

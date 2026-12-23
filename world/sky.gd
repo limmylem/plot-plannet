@@ -44,7 +44,6 @@ func setup(data: Dictionary) -> void:
 func _process(delta: float) -> void:
 	if clock == null:
 		return
-	clock.advance(delta)
 	_since_refresh += delta
 	if _since_refresh >= REFRESH_SECONDS:
 		_since_refresh = 0.0

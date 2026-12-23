@@ -4,8 +4,30 @@ var menu: MainMenu
 
 
 func before_each() -> void:
+	Worlds.root = "user://test_menu"
+	SaveStore.remove_folder(Worlds.root)
 	menu = load(App.MAIN_MENU).instantiate()
 	add_child_autofree(menu)
+
+
+func after_all() -> void:
+	SaveStore.remove_folder(Worlds.root)
+
+
+func test_lists_saved_worlds_and_explains_damaged_ones() -> void:
+	assert_false(menu.worlds_scroll.visible, "nothing saved yet")
+	var folder: String = Worlds.new_folder()
+	Worlds.store_for(folder).write(
+		WorldState.encode(WorldState.new(7).snapshot(32)), {"seed": "7"}
+	)
+	assert_ne(Worlds.new_folder(), folder, "a new world never reuses a folder")
+	var second: MainMenu = load(App.MAIN_MENU).instantiate()
+	add_child_autofree(second)
+	assert_eq(second.worlds_list.get_child_count(), 1)
+	assert_string_contains(second.worlds_list.get_child(0).text, "World 1")
+	DirAccess.remove_absolute(Worlds.root.path_join(folder).path_join("save_000001/world"))
+	second.open_saved(folder)
+	assert_string_contains(second.message_label.text, "damaged")
 
 
 func test_buttons_do_the_right_thing() -> void:

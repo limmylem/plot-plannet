@@ -7,6 +7,7 @@ extends RefCounted
 const FORMAT: int = 1
 const SETTINGS_PATH: String = "res://data/saving.json"
 const GATHERING_PATH: String = "res://data/gathering.json"
+const TIME_PATH: String = "res://data/time.json"
 const WORLD_PART: String = "world"
 const PLAYERS_PART: String = "players"
 const REGION_PREFIX: String = "verda_"
@@ -24,13 +25,17 @@ var gathered: Dictionary[Vector2i, Dictionary] = {}
 var drops: Dictionary[int, Dictionary] = {}
 var next_drop: int = 1
 var gathering: Dictionary
+## Real minutes in one day and night.
+var day_minutes: float
 
 var _region_chunks: int
 
 
-func _init(p_seed: int, start_minutes: float) -> void:
+func _init(p_seed: int) -> void:
 	world_seed = p_seed
-	minutes = start_minutes
+	var time: Dictionary = DataFile.load_dict(TIME_PATH)
+	minutes = time["start_minutes_after_sunrise"]
+	day_minutes = float(time["daylight_minutes"]) + float(time["night_minutes"])
 	gathering = DataFile.load_dict(GATHERING_PATH)
 	_region_chunks = DataFile.load_dict(SETTINGS_PATH)["region_chunks"]
 
@@ -52,6 +57,20 @@ func is_gathered(chunk: Vector2i, plant: int, regrow_minutes: float) -> bool:
 		return false
 	var minute: float = gathered[chunk][plant]
 	return minute == NEVER or minutes - minute < regrow_minutes
+
+
+## Forgets plants that have grown back, and returns the chunks they are in.
+func regrow(regrow_minutes: float) -> Array[Vector2i]:
+	var changed: Array[Vector2i] = []
+	for chunk: Vector2i in gathered.keys():
+		for plant: int in gathered[chunk].keys():
+			if not is_gathered(chunk, plant, regrow_minutes):
+				gathered[chunk].erase(plant)
+				if not chunk in changed:
+					changed.append(chunk)
+		if gathered[chunk].is_empty():
+			gathered.erase(chunk)
+	return changed
 
 
 func add_drop(id: String, count: int, position: Vector3) -> int:
@@ -110,15 +129,18 @@ static func decode(files: Dictionary[String, PackedByteArray]) -> WorldState:
 		return null
 
 	var world: Dictionary = parts[WORLD_PART]
-	var state: WorldState = WorldState.new(world["seed"], world["minutes"])
+	var state: WorldState = WorldState.new(world["seed"])
+	state.minutes = world["minutes"]
 	state.next_drop = world["next_drop"]
 	for id: String in parts[PLAYERS_PART]["players"]:
 		state.player(id).load_data(parts[PLAYERS_PART]["players"][id])
 	for part: String in parts:
 		if part.begins_with(REGION_PREFIX):
 			state.terrain.load_blocks(parts[part]["blocks"])
-			state.gathered.merge(parts[part]["gathered"])
-			state.drops.merge(parts[part]["drops"])
+			for chunk: Vector2i in parts[part]["gathered"]:
+				state.gathered[chunk] = parts[part]["gathered"][chunk]
+			for number: int in parts[part]["drops"]:
+				state.drops[number] = parts[part]["drops"][number]
 	return state
 
 

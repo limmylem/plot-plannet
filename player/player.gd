@@ -1,6 +1,7 @@
 class_name Player
 extends CharacterBody3D
-## First-person movement: walk, sprint, crouch, jump, swim and dig.
+## First-person movement: walk, sprint, crouch, jump and swim.
+## PlayerTools does the digging and gathering.
 
 const DATA_PATH: String = "res://data/player.json"
 
@@ -11,16 +12,19 @@ var is_active: bool = false
 var auto_move: Vector2 = Vector2.ZERO
 var auto_jump: bool = false
 
-var dig_reach: float
-var dig_radius: float
-var dig_interval: float
+var tools: PlayerTools = PlayerTools.new()
+## Looking up is above 0.
+var pitch: float:
+	get:
+		return _camera.rotation.x
+	set(value):
+		_camera.rotation.x = value
 
 var _data: Dictionary
 var _gravity: float
 var _jump_speed: float
 var _stand_height: float
 var _crouch_height: float
-var _since_dig: float = INF
 var _capsule: CapsuleShape3D = CapsuleShape3D.new()
 
 @onready var _collider: CollisionShape3D = $Collider
@@ -33,15 +37,14 @@ func _ready() -> void:
 	_jump_speed = sqrt(2.0 * _gravity * float(_data["jump_height_m"]))
 	_stand_height = _data["height_m"]
 	_crouch_height = _data["crouch_height_m"]
-	dig_reach = _data["dig_reach_m"]
-	dig_radius = _data["dig_radius_m"]
-	dig_interval = _data["dig_interval_s"]
 	floor_max_angle = deg_to_rad(_data["max_slope_deg"])
 	floor_snap_length = 0.4
 	_camera.fov = _data["field_of_view"]
 	_capsule.radius = _data["radius_m"]
 	_collider.shape = _capsule
 	_set_height(_stand_height)
+	tools.player = self
+	_camera.add_child(tools)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -67,10 +70,6 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	_stay_on_map()
 
-	_since_dig += delta
-	if Input.is_action_pressed("use") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		dig()
-
 
 func eye_position() -> Vector3:
 	return global_transform * _camera.position
@@ -85,21 +84,6 @@ func look_toward(target: Vector3) -> void:
 	var way: Vector3 = eye_position().direction_to(target)
 	rotation.y = atan2(-way.x, -way.z)
 	_camera.rotation.x = asin(clampf(way.y, -1.0, 1.0))
-
-
-## Asks the host to dig where the player is looking.
-func dig() -> bool:
-	if _since_dig < dig_interval:
-		return false
-	var from: Vector3 = eye_position()
-	var to: Vector3 = from - _camera.global_basis.z * dig_reach
-	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from, to)
-	query.exclude = [get_rid()]
-	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
-	if hit.is_empty() or hit["collider"] != world.terrain:
-		return false
-	_since_dig = 0.0
-	return world.request_dig(self, hit["position"])
 
 
 func _walk(delta: float) -> void:

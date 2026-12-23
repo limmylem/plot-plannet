@@ -13,9 +13,11 @@
   "snow_line_m": 85,
   "cliff_slope": 0.72,
   "water_color": "#2C7DA0",
-  "trees": {
+  "ore_view_m": 60,
+  "plants": {
     "near_m": 128,
     "far_m": 512,
+    "loose_m": 70,
     "solid_chunks": 1,
     "chunks_shown_per_frame": 2
   }

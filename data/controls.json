@@ -7,7 +7,18 @@
     "move_right": "D",
     "jump": "Space",
     "sprint": "Shift",
-    "crouch": "Ctrl"
+    "crouch": "Ctrl",
+    "interact": "E",
+    "inventory": "Tab",
+    "slot_1": "1",
+    "slot_2": "2",
+    "slot_3": "3",
+    "slot_4": "4",
+    "slot_5": "5",
+    "slot_6": "6",
+    "slot_7": "7",
+    "slot_8": "8",
+    "slot_9": "9"
   },
   "mouse": {
     "use": 1

@@ -13,8 +13,9 @@ func _init(data: Dictionary) -> void:
 	minutes = data["start_minutes_after_sunrise"]
 
 
-func advance(seconds: float) -> void:
-	minutes = fposmod(minutes + seconds / 60.0, daylight_minutes + night_minutes)
+## Sets the time from the minutes played since the world's first sunrise.
+func set_total(total_minutes: float) -> void:
+	minutes = fposmod(total_minutes, daylight_minutes + night_minutes)
 
 
 func is_day() -> bool:

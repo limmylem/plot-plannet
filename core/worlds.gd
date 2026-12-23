@@ -36,3 +36,9 @@ static func list() -> Array[Dictionary]:
 			})
 	result.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["saved_at"] > b["saved_at"])
 	return result
+
+
+## A moment in the player's own time zone, like "2026-05-04 18:30".
+static func describe_time(unix_time: int) -> String:
+	var zone_seconds: int = int(Time.get_time_zone_from_system()["bias"]) * 60
+	return Time.get_datetime_string_from_unix_time(unix_time + zone_seconds, true).left(16)

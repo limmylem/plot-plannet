@@ -14,8 +14,5 @@
   "eye_below_top_m": 0.15,
   "max_slope_deg": 50,
   "mouse_degrees_per_pixel": 0.12,
-  "field_of_view": 80,
-  "dig_reach_m": 5,
-  "dig_radius_m": 0.9,
-  "dig_interval_s": 0.25
+  "field_of_view": 80
 }

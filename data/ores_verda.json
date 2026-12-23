@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "shape_wobble": 0.25,
+  "veins": [
+    {"material": "copper", "per_chunk": 2.4, "min_depth_m": 0, "max_depth_m": 28, "min_radius_m": 1.4, "max_radius_m": 2.4},
+    {"material": "coal", "per_chunk": 3.0, "min_depth_m": 0, "max_depth_m": 45, "min_radius_m": 1.6, "max_radius_m": 3.0, "min_height_m": 18},
+    {"material": "iron", "per_chunk": 3.0, "min_depth_m": 15, "max_depth_m": 80, "min_radius_m": 1.5, "max_radius_m": 2.8},
+    {"material": "aluminium", "per_chunk": 1.8, "min_depth_m": 30, "max_depth_m": 100, "min_radius_m": 1.5, "max_radius_m": 2.6},
+    {"material": "lithium", "per_chunk": 1.6, "min_depth_m": 0, "max_depth_m": 14, "min_radius_m": 1.2, "max_radius_m": 2.0, "biomes": ["mountains", "desert"]},
+    {"material": "gold", "per_chunk": 0.9, "min_depth_m": 60, "max_depth_m": 140, "min_radius_m": 1.0, "max_radius_m": 1.8},
+    {"material": "titanium", "per_chunk": 1.6, "min_depth_m": 80, "max_depth_m": 170, "min_radius_m": 1.2, "max_radius_m": 2.2, "biomes": ["mountains"]},
+    {"material": "uranium", "per_chunk": 0.5, "min_depth_m": 95, "max_depth_m": 170, "min_radius_m": 1.0, "max_radius_m": 1.6}
+  ]
+}

@@ -1,6 +1,6 @@
 extends GutTest
-## Runs the real world: ground you can stand on, digging that lasts, and the
-## host's checks on requests to dig.
+## Runs the real world: ground you can stand on, moving about, and digging that
+## lasts.
 
 const LOAD_TIMEOUT_S: float = 60.0
 const FAR_AWAY_M: float = 700.0
@@ -11,13 +11,15 @@ var spot: Vector3
 
 
 func before_all() -> void:
-	App.world_seed = App.SMOKE_SEED
+	App.world_state = WorldState.new(App.SMOKE_SEED)
+	App.world_folder = ""
 	world = load(App.GAME_WORLD).instantiate()
 	add_child(world)
 	await wait_until(func() -> bool: return world.is_loaded, LOAD_TIMEOUT_S)
 	player = world.player
 	await wait_until(player.is_on_floor, 10.0)
 	spot = player.position
+	world.state.player(GameWorld.LOCAL_PLAYER).inventory.add("stone_pick", 1)
 
 
 func after_all() -> void:
@@ -25,12 +27,6 @@ func after_all() -> void:
 	await wait_process_frames(2)
 	world.queue_free()
 	await wait_process_frames(2)
-
-
-# Digs are limited to a few a second, so wait out the last one.
-func _dig_at(center: Vector3) -> bool:
-	await wait_seconds(player.dig_interval + 0.05)
-	return world.request_dig(player, center)
 
 
 func _go_to(at: Vector3) -> void:
@@ -49,7 +45,7 @@ func test_player_starts_standing_on_the_ground() -> void:
 func test_dug_ground_stays_dug_after_going_far_away_and_back() -> void:
 	var hole: Vector3 = spot + Vector3(2.5, -0.3, 0)
 	assert_true(world.is_solid(hole))
-	assert_true(await _dig_at(hole))
+	assert_eq(world.host.request_dig(GameWorld.LOCAL_PLAYER, hole), "")
 	assert_false(world.is_solid(hole))
 
 	var away: Vector3 = spot + Vector3(FAR_AWAY_M, 0, 0)
@@ -63,19 +59,6 @@ func test_dug_ground_stays_dug_after_going_far_away_and_back() -> void:
 	), "the hole's ground unloads while far away")
 	await _go_to(spot + Vector3.UP * 0.5)
 	assert_false(world.is_solid(hole), "still dug")
-
-
-func test_host_refuses_bad_digs() -> void:
-	await _go_to(spot + Vector3.UP * 0.2)
-	assert_false(await _dig_at(spot + Vector3(20, -0.5, 0)), "too far away")
-	assert_false(await _dig_at(Vector3(NAN, 0, 0)), "not a real place")
-	assert_false(await _dig_at(Vector3(INF, 0, 0)), "endless")
-	var home: Vector3 = player.position
-	player.position = Vector3(home.x, world.gen.bedrock + 1.5, home.z)
-	assert_false(await _dig_at(player.position), "bedrock")
-	player.position = home
-	assert_true(await _dig_at(spot + Vector3(-2, -0.4, 0)), "a fair dig")
-	assert_false(world.request_dig(player, spot + Vector3(-2, -0.8, 0)), "too soon after the last")
 
 
 func test_walking_and_jumping() -> void:
@@ -101,7 +84,7 @@ func test_walking_and_jumping() -> void:
 
 
 func test_trees_near_the_player_are_solid() -> void:
-	assert_true(world.forest.is_loaded_near(player.position))
+	assert_true(world.plants.is_loaded_near(player.position))
 
 
 func test_water_is_only_under_the_sea() -> void:

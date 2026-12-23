@@ -6,6 +6,10 @@ extends RefCounted
 
 const PLANET_PATH: String = "res://data/planet_verda.json"
 const TREES_PATH: String = "res://data/trees_verda.json"
+const LOOSE_PATH: String = "res://data/loose_verda.json"
+const ORES_PATH: String = "res://data/ores_verda.json"
+## Loose things are numbered from here, so they never share a number with a tree.
+const FIRST_LOOSE_ID: int = 10000
 
 
 ## What the world is like at one point on the map.
@@ -17,9 +21,31 @@ class Column:
 	var biome: int
 
 
+## A tree, or something loose to pick up. The id is always the same for the same
+## seed, so a save only has to list the ids that are gone.
+class Plant:
+	extends RefCounted
+	var id: int
+	var type: String
+	var is_tree: bool
+	var transform: Transform3D
+	## Units given when picked up. Trees use the number in gathering.json.
+	var amount: int = 0
+
+
+## A lump of ore under the ground.
+class Vein:
+	extends RefCounted
+	var material: String
+	var center: Vector3
+	var radius: float
+
+
 var world_seed: int
 var planet: Dictionary
 var trees: Dictionary
+var loose: Dictionary
+var ores: Dictionary
 var noise: Dictionary[String, ZN_FastNoiseLite] = {}
 var biomes: Array = []
 var size: int
@@ -58,6 +84,8 @@ func _init(p_seed: int) -> void:
 	world_seed = p_seed
 	planet = DataFile.load_dict(PLANET_PATH)
 	trees = DataFile.load_dict(TREES_PATH)
+	loose = DataFile.load_dict(LOOSE_PATH)
+	ores = DataFile.load_dict(ORES_PATH)
 	size = planet["size_m"]
 	half_size = size / 2.0
 	chunk_size = planet["chunk_m"]
@@ -157,24 +185,33 @@ func is_water(position: Vector3) -> bool:
 	return position.y < sea_level and height_at(position.x, position.z) < sea_level
 
 
-## Where each kind of tree stands in a chunk.
-func trees_in_chunk(chunk: Vector2i) -> Dictionary[String, Array]:
-	var result: Dictionary[String, Array] = {}
+## Every tree and loose thing that naturally belongs in a chunk.
+func plants_in_chunk(chunk: Vector2i) -> Array[Plant]:
+	var result: Array[Plant] = []
+	_add_plants(result, chunk, "trees", trees["per_chunk"])
+	_add_plants(result, chunk, "loose", loose["per_chunk"])
+	return result
+
+
+func _add_plants(
+	result: Array[Plant], chunk: Vector2i, group: String, per_chunk: Dictionary
+) -> void:
+	var is_tree: bool = group == "trees"
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.seed = hash([world_seed, "trees", chunk.x, chunk.y])
-	var per_chunk: Dictionary = trees["per_chunk"]
-	var most: float = _most_trees_per_chunk()
+	rng.seed = hash([world_seed, group, chunk.x, chunk.y])
+	var most: float = _most_per_chunk(per_chunk)
 	var blend: float = planet["border_blend_m"] / 2.0
 	for i: int in ceili(most):
-		# Draw every random number first, so one tree never changes the next.
+		# Draw every random number first, so one plant never changes the next.
 		var x: float = (chunk.x + rng.randf()) * chunk_size
 		var z: float = (chunk.y + rng.randf()) * chunk_size
 		var nudge: Vector2 = Vector2(rng.randf_range(-blend, blend), rng.randf_range(-blend, blend))
 		var pick: float = rng.randf() * most
 		var angle: float = rng.randf() * TAU
 		var tree_scale: float = rng.randf_range(trees["scale_min"], trees["scale_max"])
+		var amount: float = rng.randf()
 
-		# Looking a few metres away mixes the trees where two biomes meet.
+		# Looking a few metres away mixes the plants where two biomes meet.
 		var near: Column = column_at(x + nudge.x, z + nudge.y)
 		var type: String = ""
 		var choices: Dictionary = per_chunk.get(biome_id(near.biome), {})
@@ -190,11 +227,58 @@ func trees_in_chunk(chunk: Vector2i) -> Dictionary[String, Array]:
 			continue
 		if cave_distance(Vector3(x, ground - 1.0, z), ground) < 2.0:
 			continue
-		var basis: Basis = Basis(Vector3.UP, angle).scaled(Vector3.ONE * tree_scale)
-		if not result.has(type):
-			result[type] = []
-		result[type].append(Transform3D(basis, Vector3(x, ground - trees["sink_m"], z)))
+		var plant: Plant = Plant.new()
+		plant.type = type
+		plant.is_tree = is_tree
+		var basis: Basis = Basis(Vector3.UP, angle)
+		if is_tree:
+			plant.id = i
+			basis = basis.scaled(Vector3.ONE * tree_scale)
+			plant.transform = Transform3D(basis, Vector3(x, ground - trees["sink_m"], z))
+		else:
+			plant.id = FIRST_LOOSE_ID + i
+			var kind: Dictionary = loose["types"][type]
+			plant.amount = roundi(lerpf(kind["min"] - 0.499, kind["max"] + 0.499, amount))
+			plant.transform = Transform3D(basis, Vector3(x, ground, z))
+		result.append(plant)
+
+
+## Every ore vein whose middle is in this chunk.
+func veins_in_chunk(chunk: Vector2i) -> Array[Vein]:
+	var result: Array[Vein] = []
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = hash([world_seed, "ores", chunk.x, chunk.y])
+	for kind: Dictionary in ores["veins"]:
+		var expected: float = kind["per_chunk"]
+		for i: int in ceili(expected):
+			var is_here: bool = rng.randf() < expected / ceilf(expected)
+			var x: float = (chunk.x + rng.randf()) * chunk_size
+			var z: float = (chunk.y + rng.randf()) * chunk_size
+			var depth: float = rng.randf_range(kind["min_depth_m"], kind["max_depth_m"])
+			var radius: float = rng.randf_range(kind["min_radius_m"], kind["max_radius_m"])
+			if not is_here:
+				continue
+			var column: Column = column_at(x, z)
+			if column.height < kind.get("min_height_m", sea_level):
+				continue
+			if kind.has("biomes") and not biome_id(column.biome) in kind["biomes"]:
+				continue
+			if column.height - depth < bedrock + radius + 2.0:
+				continue
+			var vein: Vein = Vein.new()
+			vein.material = kind["material"]
+			vein.center = Vector3(x, column.height - depth, z)
+			vein.radius = radius
+			result.append(vein)
 	return result
+
+
+## True inside the lumpy shape of a vein. The ground shader repeats this formula
+## to colour the ore, so change both together.
+func is_in_vein(position: Vector3, vein: Vein) -> bool:
+	var offset: Vector3 = position - vein.center
+	var wobble: float = sin(offset.x * 1.7) * sin(offset.y * 1.9) * sin(offset.z * 1.5)
+	return offset.length() < vein.radius * (1.0 + ores["shape_wobble"] * wobble)
 
 
 ## Middle of the nearest flat start-biome chunk to the centre of the map.
@@ -235,9 +319,9 @@ func _slope_at(x: float, z: float, ground: float) -> float:
 	return sqrt(dx * dx + dz * dz)
 
 
-func _most_trees_per_chunk() -> float:
+func _most_per_chunk(per_chunk: Dictionary) -> float:
 	var most: float = 0.0
-	for choices: Dictionary in trees["per_chunk"].values():
+	for choices: Dictionary in per_chunk.values():
 		var total: float = 0.0
 		for count: float in choices.values():
 			total += count

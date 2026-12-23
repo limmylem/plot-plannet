@@ -1,12 +1,16 @@
 class_name GameWorld
 extends Node3D
-## One planet: its ground, water, trees and sky, plus the player.
-## Runs as the host, so it decides whether a request to dig is allowed.
+## One planet: its ground, water, plants and sky, plus the player. Shows what is
+## in the WorldState, and saves it. The Host makes every change.
 
 signal loaded
 
 const VIEW_PATH: String = "res://data/world_view.json"
-const TIME_PATH: String = "res://data/time.json"
+const SAVING_PATH: String = "res://data/saving.json"
+## The person playing on this computer.
+const LOCAL_PLAYER: String = "owner"
+## Pressing Esc again within this time leaves even if saving failed.
+const LEAVE_ANYWAY_SECONDS: float = 15.0
 const GROUND_SHADER: Shader = preload("res://assets/shaders/ground.gdshader")
 const WATER_SHADER: Shader = preload("res://assets/shaders/water.gdshader")
 ## How far below the feet to look for ground, in metres.
@@ -14,9 +18,13 @@ const GROUND_CHECK_DEPTHS: Array[float] = [0.4, 1.2, 2.2]
 const PLAYER_SCENE: PackedScene = preload("res://player/player.tscn")
 
 var gen: WorldGen
+var state: WorldState
+var host: Host
 var player: Player
 var sky: WorldSky
-var forest: Forest
+var plants: Plants
+var ores: OreMap
+var drops: Drops
 var terrain: VoxelLodTerrain
 var is_loaded: bool = false
 
@@ -24,20 +32,28 @@ var _view: Dictionary
 var _maps: WorldMaps
 var _tool: VoxelTool
 var _water: MeshInstance3D
-var _last_dig_ms: int = -1000000
+var _ground_material: ShaderMaterial
+var _autosave_seconds: float
+var _since_save: float = 0.0
+var _save_task: int = -1
+var _save_worked: bool = true
+var _failed_leave_ms: int = -1000000
 
 @onready var _loading_screen: Control = %LoadingScreen
 @onready var _loading_bar: ProgressBar = %LoadingBar
 @onready var _underwater: ColorRect = %Underwater
 @onready var _seed_label: Label = %SeedLabel
-@onready var _crosshair: Control = %Crosshair
+@onready var hud: Hud = %Hud
+@onready var inventory_screen: InventoryScreen = %InventoryScreen
 
 
 func _ready() -> void:
-	gen = WorldGen.new(App.world_seed)
+	state = App.world_state
+	gen = WorldGen.new(state.world_seed)
+	_autosave_seconds = float(DataFile.load_dict(SAVING_PATH)["autosave_minutes"]) * 60.0
 	_view = DataFile.load_dict(VIEW_PATH)
 	_seed_label.text = "World %d" % gen.world_seed
-	_crosshair.hide()
+	hud.hide()
 	_maps = WorldMaps.new(gen, _view["map_pixels"])
 	_maps.start()
 	while not _maps.is_done():
@@ -48,27 +64,35 @@ func _ready() -> void:
 	_add_sky()
 	_add_terrain()
 	_add_water()
-	forest = Forest.new()
-	add_child(forest)
-	forest.setup(gen, _view["trees"])
+	plants = Plants.new()
+	add_child(plants)
+	plants.setup(gen, state, _view["plants"])
+	host = Host.new(self)
 	_add_player()
+	drops = Drops.new()
+	add_child(drops)
+	drops.setup(self)
 	while process_mode != Node.PROCESS_MODE_DISABLED and not (
-		is_ground_ready(player.position) and forest.is_loaded_near(player.position)
+		is_ground_ready(player.position) and plants.is_loaded_near(player.position)
 	):
 		_loading_bar.value = minf(_loading_bar.value + 0.002, 0.98)
 		await get_tree().process_frame
 	if process_mode == Node.PROCESS_MODE_DISABLED:
 		return
 	_loading_screen.hide()
-	_crosshair.show()
+	hud.setup(self)
+	inventory_screen.setup(self)
 	is_loaded = true
 	player.is_active = true
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if not App.world_notice.is_empty():
+		hud.show_message(App.world_notice, 12.0)
 	loaded.emit()
 
 
 func _exit_tree() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_wait_for_save()
 	if _maps != null and _maps.height_texture == null:
 		_maps.finish()
 
@@ -81,10 +105,19 @@ func close() -> void:
 		terrain.queue_free()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if player == null:
 		return
-	forest.update_around(player.position)
+	if is_loaded:
+		state.minutes += delta / 60.0
+		_since_save += delta
+		if _since_save > _autosave_seconds and not is_saving():
+			save()
+		_finish_save()
+	sky.clock.set_total(state.minutes)
+	if ores.show_around(player.position):
+		_ground_material.set_shader_parameter("ore_count", ores.count)
+	plants.update_around(player.position)
 	var step: float = 8.0
 	_water.position.x = snappedf(player.position.x, step)
 	_water.position.z = snappedf(player.position.z, step)
@@ -95,6 +128,55 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		App.open_main_menu()
+
+
+## Starts saving. The copy is taken now, all at once, and the slow part of
+## writing it to disk happens on another thread.
+func save() -> void:
+	if App.world_folder.is_empty() or not is_loaded:
+		return
+	_wait_for_save()
+	_since_save = 0.0
+	_remember_player()
+	# The rough far-away ground isn't needed for a correct save, only for looks,
+	# so it can arrive in time for the next one.
+	terrain.save_modified_blocks()
+	var parts: Dictionary[String, Dictionary] = state.snapshot(gen.chunk_size)
+	var info: Dictionary = {"seed": str(state.world_seed)}
+	var store: SaveStore = Worlds.store_for(App.world_folder)
+	_save_task = WorkerThreadPool.add_task(
+		func() -> void: _save_worked = store.write(WorldState.encode(parts), info)
+	)
+
+
+func is_saving() -> bool:
+	return _save_task >= 0
+
+
+## Saves before leaving. Returns false if it didn't work and the player should
+## get another chance.
+func save_before_leaving() -> bool:
+	if App.world_folder.is_empty() or not is_loaded:
+		return true
+	save()
+	_wait_for_save()
+	if _save_worked or Time.get_ticks_msec() - _failed_leave_ms < LEAVE_ANYWAY_SECONDS * 1000.0:
+		return true
+	_failed_leave_ms = Time.get_ticks_msec()
+	hud.show_message(
+		"Your world couldn't be saved. Check that your disk has space.\n"
+		+ "Leave again now to go without saving.", LEAVE_ANYWAY_SECONDS
+	)
+	return false
+
+
+func eye_of(_player_id: String) -> Vector3:
+	return player.eye_position()
+
+
+## Where something lands when a player drops it: just in front of them.
+func drop_point(_player_id: String) -> Vector3:
+	return player.tools.point_ahead(1.2)
 
 
 ## False while there should be ground just below here but it can't be stood on
@@ -109,6 +191,7 @@ func is_ground_ready(at: Vector3) -> bool:
 			var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
 				at + Vector3.UP * 0.3, below + Vector3.DOWN
 			)
+			query.collision_mask = 1
 			if player != null:
 				query.exclude = [player.get_rid()]
 			return not get_world_3d().direct_space_state.intersect_ray(query).is_empty()
@@ -120,31 +203,57 @@ func is_solid(at: Vector3) -> bool:
 	return _tool.get_voxel_f_interpolated(at) < 0.0
 
 
-## A player asks to dig a hole. The host checks the request and says yes or no.
-func request_dig(digger: Player, center: Vector3) -> bool:
-	if not center.is_finite() or not gen.is_inside(center.x, center.z):
-		return false
-	# A little extra reach allows for movement since the player clicked.
-	if digger.eye_position().distance_to(center) > digger.dig_reach + 0.5:
-		return false
-	if center.y - digger.dig_radius <= gen.bedrock + 1.0:
-		return false
-	var now: int = Time.get_ticks_msec()
-	if now - _last_dig_ms < digger.dig_interval * 1000.0 * 0.9:
-		return false
-	var margin: float = digger.dig_radius + 2.0
-	if not _tool.is_area_editable(AABB(center - Vector3.ONE * margin, Vector3.ONE * margin * 2.0)):
-		return false
-	_last_dig_ms = now
+## True if the real ground here is loaded, so it can be dug.
+func is_ground_editable(center: Vector3, margin: float) -> bool:
+	return _tool.is_area_editable(
+		AABB(center - Vector3.ONE * margin, Vector3.ONE * margin * 2.0)
+	)
+
+
+## A copy of a cube of ground, starting at this corner.
+func copy_ground(corner: Vector3i, size: int) -> VoxelBuffer:
+	var buffer: VoxelBuffer = VoxelBuffer.new()
+	buffer.create(size, size, size)
+	_tool.copy(corner, buffer, 1 << VoxelBuffer.CHANNEL_SDF)
+	return buffer
+
+
+## Takes a ball out of the ground. Only the Host may call this.
+func remove_scoop(center: Vector3, radius: float) -> void:
 	_tool.mode = VoxelTool.MODE_REMOVE
-	_tool.do_sphere(center, digger.dig_radius)
-	return true
+	_tool.do_sphere(center, radius)
+	var margin: float = radius + 3.0
+	state.terrain.record(
+		_tool, AABB(center - Vector3.ONE * margin, Vector3.ONE * margin * 2.0)
+	)
+	drops.wake_near(center, radius + 2.0)
+
+
+func _remember_player() -> void:
+	var saved: PlayerState = state.player(LOCAL_PLAYER)
+	saved.position = player.position
+	saved.yaw = player.rotation.y
+	saved.pitch = player.pitch
+	saved.has_position = true
+
+
+func _wait_for_save() -> void:
+	if is_saving():
+		WorkerThreadPool.wait_for_task_completion(_save_task)
+		_save_task = -1
+
+
+func _finish_save() -> void:
+	if is_saving() and WorkerThreadPool.is_task_completed(_save_task):
+		_wait_for_save()
+		if not _save_worked:
+			hud.show_message("Your world couldn't be saved. Check that your disk has space.", 15.0)
 
 
 func _add_sky() -> void:
 	sky = WorldSky.new()
 	add_child(sky)
-	sky.setup(DataFile.load_dict(TIME_PATH))
+	sky.setup(DataFile.load_dict(WorldState.TIME_PATH))
 
 
 func _add_terrain() -> void:
@@ -158,14 +267,18 @@ func _add_terrain() -> void:
 	material.set_shader_parameter("rock_depth", _view["rock_depth_m"])
 	material.set_shader_parameter("snow_line", _view["snow_line_m"])
 	material.set_shader_parameter("cliff_slope", _view["cliff_slope"])
+	ores = OreMap.new(gen)
+	material.set_shader_parameter("ore_map", ores.texture)
+	material.set_shader_parameter("ore_wobble", gen.ores["shape_wobble"])
+	material.set_shader_parameter("ore_view", _view["ore_view_m"])
+	_ground_material = material
 	for color: String in ["soil_color", "rock_color", "snow_color"]:
 		material.set_shader_parameter(color, Color.html(_view[color]))
 
 	terrain = VoxelLodTerrain.new()
 	terrain.generator = TerrainGraph.build(gen)
 	terrain.mesher = VoxelMesherTransvoxel.new()
-	# Keeps dug ground while the player is far away. Milestone 2 saves it to disk.
-	terrain.stream = VoxelStreamMemory.new()
+	terrain.stream = state.terrain
 	terrain.material = material
 	terrain.streaming_system = VoxelLodTerrain.STREAMING_SYSTEM_CLIPBOX
 	terrain.threaded_update_enabled = true
@@ -206,8 +319,11 @@ func _add_water() -> void:
 func _add_player() -> void:
 	player = PLAYER_SCENE.instantiate()
 	player.world = self
-	player.position = gen.find_start() + Vector3.UP * 0.5
+	var saved: PlayerState = state.player(LOCAL_PLAYER)
+	player.position = saved.position if saved.has_position else gen.find_start() + Vector3.UP * 0.5
+	player.rotation.y = saved.yaw
 	add_child(player)
+	player.pitch = saved.pitch
 	var viewer: VoxelViewer = VoxelViewer.new()
 	viewer.view_distance = _view["view_distance_m"]
 	player.add_child(viewer)

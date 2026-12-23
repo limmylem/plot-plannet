@@ -13,6 +13,12 @@ uniform vec3 soil_color : source_color;
 uniform vec3 rock_color : source_color;
 uniform vec3 snow_color : source_color;
 
+// One column per ore vein: middle and radius on top, colour below.
+uniform sampler2D ore_map : filter_nearest, repeat_disable;
+uniform int ore_count = 0;
+uniform float ore_wobble;
+uniform float ore_view;
+
 // Set by the terrain add-on. The two functions below are from its manual and
 // close the gaps between pieces of ground with different detail.
 uniform int u_transition_mask;
@@ -66,6 +72,22 @@ void fragment() {
 	float depth = texture(height_map, uv).r - world_position.y;
 	color = mix(color, soil_color, smoothstep(soil_depth * 0.5, soil_depth, depth));
 	color = mix(color, rock_color, smoothstep(rock_depth * 0.7, rock_depth, depth));
+
+	// The same shape as WorldGen.is_in_vein, so what you see is what you dig.
+	if (length(VERTEX) < ore_view) {
+		for (int i = 0; i < ore_count; i++) {
+			vec4 vein = texelFetch(ore_map, ivec2(i, 0), 0);
+			vec3 offset = world_position - vein.xyz;
+			float wobble = sin(offset.x * 1.7) * sin(offset.y * 1.9) * sin(offset.z * 1.5);
+			if (length(offset) < vein.w * (1.0 + ore_wobble * wobble)) {
+				vec3 ore = texelFetch(ore_map, ivec2(i, 1), 0).rgb;
+				// Lumps of ore with a little rock showing between them.
+				vec3 lump = sin(world_position * 5.0) * sin(world_position.zxy * 3.3);
+				color = mix(rock_color, ore, lump.x + lump.y + lump.z > -0.5 ? 1.0 : 0.35);
+				break;
+			}
+		}
+	}
 	ALBEDO = color;
 	ROUGHNESS = 1.0;
 }

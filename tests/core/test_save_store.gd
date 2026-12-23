@@ -1,6 +1,6 @@
 extends GutTest
 
-const FOLDER: String = "user://test_saves/store"
+const FOLDER: String = "user://test_store/world"
 
 
 ## Stops working after a set number of steps, as if the game had been killed.
@@ -26,21 +26,12 @@ var store: SaveStore
 
 
 func before_each() -> void:
-	_erase(FOLDER)
+	SaveStore.remove_folder(FOLDER)
 	store = SaveStore.new(FOLDER, 3)
 
 
 func after_all() -> void:
-	_erase("user://test_saves")
-
-
-func _erase(path: String) -> void:
-	if DirAccess.dir_exists_absolute(path):
-		for folder: String in DirAccess.get_directories_at(path):
-			_erase(path.path_join(folder))
-		for file: String in DirAccess.get_files_at(path):
-			DirAccess.remove_absolute(path.path_join(file))
-		DirAccess.remove_absolute(path)
+	SaveStore.remove_folder("user://test_store")
 
 
 func _parts(text: String) -> Dictionary[String, PackedByteArray]:
@@ -85,7 +76,7 @@ func test_keeps_the_last_three_backups() -> void:
 func test_any_damage_falls_back_to_the_backup() -> void:
 	for file: String in ["players", "world", SaveStore.MANIFEST]:
 		for how: String in ["deleted", "cut short", "empty", "changed", "zeroed"]:
-			_erase(FOLDER)
+			SaveStore.remove_folder(FOLDER)
 			store.write(_parts("good"), {})
 			store.write(_parts("newer"), {})
 			_damage(FOLDER.path_join("save_000002").path_join(file), how)
@@ -101,7 +92,7 @@ func test_any_damage_falls_back_to_the_backup() -> void:
 
 func test_being_killed_at_any_step_leaves_a_whole_save() -> void:
 	for steps: int in range(0, 9):
-		_erase(FOLDER)
+		SaveStore.remove_folder(FOLDER)
 		for i: int in 4:
 			store.write(_parts("old"), {})
 		var killed: KilledStore = KilledStore.new(FOLDER, 3)
