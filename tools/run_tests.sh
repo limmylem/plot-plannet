@@ -6,7 +6,10 @@ GODOT="${GODOT:-godot}"
 LOG="$(mktemp)"
 trap 'rm -f "$LOG"' EXIT
 
-"$GODOT" --headless --import >"$LOG" 2>&1 || { cat "$LOG"; exit 1; }
+# The very first import crashes on exit with the terrain add-on, after its work is done.
+# A second pass is clean, so only a second failure counts.
+"$GODOT" --headless --import >"$LOG" 2>&1 ||
+	"$GODOT" --headless --import >"$LOG" 2>&1 || { cat "$LOG"; exit 1; }
 "$GODOT" --headless -s res://addons/gut/gut_cmdln.gd 2>&1 | tee "$LOG"
 code=${PIPESTATUS[0]}
 

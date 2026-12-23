@@ -6,7 +6,9 @@ cd /d "%~dp0.."
 if not defined GODOT set "GODOT=godot"
 set "LOG=%TEMP%\plot_planet_tests.log"
 
+rem The very first import crashes on exit with the terrain add-on, so allow one retry.
 "%GODOT%" --headless --import >"%LOG%" 2>&1
+if errorlevel 1 "%GODOT%" --headless --import >"%LOG%" 2>&1
 if errorlevel 1 goto failed
 "%GODOT%" --headless -s res://addons/gut/gut_cmdln.gd >"%LOG%" 2>&1
 if errorlevel 1 goto failed

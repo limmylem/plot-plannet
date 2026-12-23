@@ -4,4 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p exports/macos
-"${GODOT:-godot}" --headless --export-release "macOS" exports/macos/PlotPlanet.zip
+GODOT="${GODOT:-godot}"
+# The very first import crashes on exit with the terrain add-on, so allow one retry.
+"$GODOT" --headless --import >/dev/null 2>&1 || "$GODOT" --headless --import >/dev/null
+"$GODOT" --headless --export-release "macOS" exports/macos/PlotPlanet.zip
