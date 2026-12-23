@@ -59,8 +59,10 @@ func _make_body(drop: Dictionary) -> RigidBody3D:
 	body.freeze = true
 	body.linear_damp = 0.5
 	body.angular_damp = 4.0
-	# On their own layer: they land on the ground but never block a player.
+	# On their own layer: they land on the ground and each other, but never block
+	# a player.
 	body.collision_layer = 2
+	body.collision_mask = 1 | 2
 	var shape: BoxShape3D = BoxShape3D.new()
 	shape.size = Vector3.ONE * SIZE_M
 	var collider: CollisionShape3D = CollisionShape3D.new()

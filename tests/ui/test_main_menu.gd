@@ -28,6 +28,8 @@ func test_lists_saved_worlds_and_explains_damaged_ones() -> void:
 	DirAccess.remove_absolute(Worlds.root.path_join(folder).path_join("save_000001/world"))
 	second.open_saved(folder)
 	assert_string_contains(second.message_label.text, "damaged")
+	DirAccess.remove_absolute(Worlds.root.path_join(folder).path_join("save_000001/manifest.json"))
+	assert_eq(Worlds.list()[0]["saved_at"], 0, "a ruined world is still listed")
 
 
 func test_buttons_do_the_right_thing() -> void:

@@ -249,6 +249,19 @@ func test_dropped_things_land_and_can_be_picked_up_once() -> void:
 	assert_eq(bag.count_of("stone"), 30)
 
 
+func test_things_dropped_together_land_apart() -> void:
+	bag.add("stone", 60)
+	player.look_toward(player.eye_position() + Vector3(1, -0.4, 0))
+	for i: int in 3:
+		assert_eq(world.host.request_drop_material(ME, "stone", 20), "")
+	await wait_seconds(1.5)
+	var at: Array = world.state.drops.values().map(
+		func(drop: Dictionary) -> Vector3: return drop["position"]
+	)
+	for pair: Array in [[0, 1], [0, 2], [1, 2]]:
+		assert_gt(at[pair[0]].distance_to(at[pair[1]]), 0.2)
+
+
 func test_random_play_with_saves_and_crashes_never_changes_the_totals() -> void:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 5

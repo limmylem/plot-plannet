@@ -21,7 +21,10 @@ func _ready() -> void:
 	worlds_scroll.visible = not worlds.is_empty()
 	for world: Dictionary in worlds:
 		var button: Button = Button.new()
-		button.text = "%s  ·  played %s" % [world["name"], Worlds.describe_time(world["saved_at"])]
+		var played: String = "damaged"
+		if world["saved_at"] > 0:
+			played = "played %s" % Worlds.describe_time(world["saved_at"])
+		button.text = "%s  ·  %s" % [world["name"], played]
 		button.tooltip_text = "Seed %s" % world["seed"]
 		button.custom_minimum_size = Vector2(0, 60)
 		button.add_theme_font_size_override("font_size", 24)

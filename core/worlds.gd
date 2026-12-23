@@ -21,12 +21,16 @@ static func new_folder() -> String:
 
 
 ## Every saved world, last played first: {"folder", "name", "seed", "saved_at"}.
+## If every save of a world is damaged, its "saved_at" is 0.
 static func list() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	if not DirAccess.dir_exists_absolute(root):
 		return result
 	for folder: String in DirAccess.get_directories_at(root):
-		var summary: Dictionary = store_for(folder).read_summary()
+		var store: SaveStore = store_for(folder)
+		var summary: Dictionary = store.read_summary()
+		if summary.is_empty() and store.has_saves():
+			summary = {"info": {}, "saved_at": 0}
 		if not summary.is_empty():
 			result.append({
 				"folder": folder,

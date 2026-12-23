@@ -176,7 +176,9 @@ func eye_of(_player_id: String) -> Vector3:
 
 ## Where something lands when a player drops it: just in front of them.
 func drop_point(_player_id: String) -> Vector3:
-	return player.tools.point_ahead(1.2)
+	# Never twice the same place, or things would land inside each other.
+	var nudge: Vector3 = Vector3(randf_range(-0.12, 0.12), 0.0, randf_range(-0.12, 0.12))
+	return player.tools.point_ahead(1.2) + nudge
 
 
 ## False while there should be ground just below here but it can't be stood on

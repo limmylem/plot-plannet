@@ -61,6 +61,10 @@ func read() -> Dictionary:
 	return {}
 
 
+func has_saves() -> bool:
+	return not _numbers().is_empty()
+
+
 ## What the list of worlds needs, without reading everything.
 func read_summary() -> Dictionary:
 	var numbers: Array[int] = _numbers()

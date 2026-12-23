@@ -12,9 +12,9 @@ The owner confirmed that it runs well on their computer.
 | Done when | Status |
 | --- | --- |
 | The same seed gives the same world twice | Passes, tested in code |
-| Walk in a straight line for 10 minutes at 60 FPS with no fall-through | 2,610 m in 10 minutes with no fall-through and no frame over 17 ms, but without drawing anything. It took 4 straight legs, because cliffs, caves and sea block any longer line. **Frame rate with graphics on still needs a real graphics card** |
+| Walk in a straight line for 10 minutes at 60 FPS with no fall-through | 2,610 m in 10 minutes with no fall-through and no frame over 17 ms, but without drawing anything. It took 4 straight legs, because cliffs, caves and sea block any longer line. The owner says it runs well with graphics on, but no frame rate was noted |
 | Digging works and stays after moving away and back | Passes, tested in code by going 700 m away and back |
-| The terrain add-on works in the exported `.exe` and Mac app | An exported Linux build passes the smoke test. The Windows and Mac exports include the add-on, but **haven't been run yet** |
+| The terrain add-on works in the exported `.exe` and Mac app | An exported Linux build passes the smoke test. The owner ran the game on their computer; which system it was wasn't noted, so the other one may be untested |
 
 ### What works
 
@@ -22,25 +22,7 @@ The owner confirmed that it runs well on their computer.
 - Ground that can be dug anywhere, down to bedrock at -128 m.
 - Six kinds of tree. Trees near the player are solid.
 - A 24-minute day with 16 minutes of light, sunset, and moonlight.
-- Walk, sprint, crouch, jump and swim. Left mouse digs. Esc goes back to the menu.
-- The host checks every dig for reach, valid numbers, bedrock and speed.
-
-### Known limits
-
-- Going back to the menu loses anything dug. Saving is Milestone 2.
-- Digging needs no tool and gives nothing. Trees can't be cut, and stay in place if the ground
-  under them is dug away. Gathering is Milestone 2.
-- Ores and landmarks from section 3 of the plan aren't placed yet.
-- No stamina, health or oxygen yet, so sprinting and diving are unlimited.
-- Trees and colours are placeholders. Pines have 100 triangles, under the art target of 300.
-
-### How to test it yourself
-
-1. Open the game, type a seed or leave it empty, and choose Play.
-2. Walk with WASD, sprint with Shift, jump with Space, crouch with Ctrl, dig with the left mouse.
-3. Dig a hole, walk a few hundred metres away, come back, and check it's still there.
-4. Run the walk test described in `README.md` and note the frame rate it shows.
-5. Play the same seed twice and check that the world is the same.
+- Walk, sprint, crouch, jump and swim.
 
 ### Decisions
 
@@ -52,7 +34,54 @@ The owner confirmed that it runs well on their computer.
 - `VoxelLodTerrain.is_area_meshed` says ground is ready long before it's solid. Always use
   `GameWorld.is_ground_ready`.
 - Terrain noise must be `ZN_FastNoiseLite`. Godot's own noise is much slower in the add-on.
-- Dug ground is kept in memory by `VoxelStreamMemory`. Milestone 2 replaces that with files.
 - Biomes follow from height, temperature and rainfall, so they never change the ground's shape.
 
-## Next: Milestone 2, Gathering, items and saving
+## Milestone 2: Gathering, items and saving — built, needs a check on a real computer
+
+| Done when | Status |
+| --- | --- |
+| Items can't be duplicated by dropping, saving or quitting at any moment | Passes. Tested with 600 random requests, by stopping a save at every step, and by force-closing a saving program 25 times. Totals never changed |
+| Save, quit and load gives back the exact same world | Passes. Time, player, items, drops, plants and every piece of ground around a hole match |
+| A damaged save falls back to a backup | Passes for deleted, cut short, empty, changed and zeroed files |
+
+### What works
+
+- Loose sticks, rocks and fibre plants, picked up with E. Trees give 20 wood after 6 hits with an
+  axe or 24 by hand. Everything grows back after 3 in-game days, unless its ground is gone.
+- Digging needs a pick or shovel and gives 20 units per m³ of ground, or 10 per m³ of ore.
+- Eight ores in veins, placed by depth and biome, painted on the ground where they show.
+- A backpack with 400 units and 24 slots, nine quick slots, and dropped things that fall and land.
+- Crafting by hand: stone axe, pick, shovel, and torches that give light when held.
+- Worlds save every 5 minutes, when going to the menu, and when closing the game. The menu lists
+  them. Each keeps its newest save and three backups.
+- `world/host.gd` is the only place that changes the world. It checks every request.
+
+### Known limits
+
+- A full backpack stops digging. A scoop gives up to about 50 units, so drop some first.
+- The campfire and workbench aren't craftable yet. They are placed objects with their own uses,
+  so they wait for building and workstations (Milestones 5 and 6).
+- Aluminium, lithium, gold, titanium and uranium can be found but need better picks than stone.
+- No landmarks, oil, stamina, health or oxygen yet.
+- Worlds can't be renamed or deleted in the game. Tools never wear out.
+- Models are placeholders.
+
+### How to test it yourself
+
+1. Choose New world. Pick up sticks, rocks and fibre plants with E.
+2. Press Tab, make an axe and a pick, and choose them with 1 to 9. Hold the left mouse to use them.
+3. Chop a tree, dig, and drop some things from the Tab screen.
+4. Close the game from inside the world. Open it again, pick the world from the list, and check that
+   everything is as you left it.
+
+### Decisions
+
+- Each save is a whole new folder that gets its real name only when it's complete, so all its files
+  always belong together. Every file has a checksum.
+- The host copies dug ground into the save data in the same step as it gives out the materials.
+- The host rehearses each scoop on a copy of the ground, so it pays for exactly what is removed.
+- Extra materials needed for gathering: sand is separate from stone, as in the gathering table.
+- Hills aren't a biome, so coal appears wherever the land is at least 18 m high.
+- `WorldGen.is_in_vein` and `ground.gdshader` share one formula. Change both together.
+
+## Next: Milestone 3, Co-op
