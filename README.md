@@ -1,6 +1,6 @@
 # Plot Planet
 
-A first-person, low-poly building game for PC. The full design is in `PLAN.md`, and what works
+A first-person, low-poly building game for Windows and Mac. The full design is in `PLAN.md`, and what works
 so far is in `PROGRESS.md`.
 
 ## Open the project
@@ -19,6 +19,12 @@ set "GODOT=C:\Godot\Godot_v4.7.2-stable_win64_console.exe"
 tools\run_tests.bat
 ```
 
+On a Mac, in Terminal:
+
+```bash
+GODOT=/Applications/Godot.app/Contents/MacOS/Godot tools/run_tests.sh
+```
+
 ## Export the game
 
 In Godot, choose **Editor > Manage Export Templates** and install the 4.7.2 templates once. Then:
@@ -28,3 +34,13 @@ tools\export_windows.bat
 ```
 
 The game is written to `exports\windows\PlotPlanet.exe`.
+
+On a Mac:
+
+```bash
+GODOT=/Applications/Godot.app/Contents/MacOS/Godot tools/export_macos.sh
+```
+
+The game is written to `exports/macos/PlotPlanet.zip`. It isn't signed with an Apple developer
+account, so another Mac blocks it the first time. Try to open it once, then go to
+**System Settings > Privacy & Security** and choose **Open Anyway**.

@@ -26,7 +26,7 @@ in. If it gets in the way of building, it gets cut or simplified.
 
 | Topic | Decision |
 | --- | --- |
-| Platform | Windows PC, keyboard and mouse. No VR, no mobile, no companion app. |
+| Platform | Windows PC and Mac, keyboard and mouse. No VR, no mobile, no companion app. |
 | Camera | First person |
 | Players | Single player, or co-op with friends (1 to 8, one player hosts) |
 | Art | Low-poly with good lighting and decent detail |
@@ -1226,7 +1226,7 @@ an empty test world.
 
 - The game opens and closes with no errors
 - One command runs all tests
-- A Windows `.exe` can be exported and run
+- A Windows `.exe` and a Mac app can be exported and run
 
 ### Milestone 1: World and walking
 
@@ -1235,7 +1235,7 @@ an empty test world.
 - The same seed gives the same world twice
 - Walk in a straight line for 10 minutes at 60 FPS with no fall-through
 - Digging works and stays after moving away and back
-- The terrain add-on works in the exported `.exe`
+- The terrain add-on works in the exported `.exe` and Mac app
 
 ### Milestone 2: Gathering, items and saving
 

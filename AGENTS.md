@@ -27,8 +27,9 @@ Work on one milestone only, the one the person names.
 - Engine: Godot 4.7.2. Tests: GUT 9.7.1, in `addons/gut` (don't edit it).
 - Run all tests: `tools/run_tests.sh`, or `tools\run_tests.bat` on Windows.
   They must pass before every commit. Make one commit per finished task.
-- Export: `tools/export_windows.sh` or `tools\export_windows.bat`. Then prove the build works
-  with `PlotPlanet.exe -- --smoke-test`, which opens every screen and exits with 0.
+- The game ships on Windows and Mac. Any add-on must support both.
+- Export: `tools/export_windows.sh` (or `.bat`) and `tools/export_macos.sh`. Then prove each build
+  works by running it with `-- --smoke-test`, which opens every screen and exits with 0.
 - Every variable, parameter and return value needs a type. Untyped code won't compile.
 - Data files in `data/` are JSON with a `format` number. Read them with `DataFile.load_dict`.
 - Tests go in `tests/<system>/test_<name>.gd`.
