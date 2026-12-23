@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://world/game_world.gd" id="1"]
 [ext_resource type="Script" path="res://ui/hud.gd" id="2"]
 [ext_resource type="Script" path="res://ui/inventory_screen.gd" id="3"]
+[ext_resource type="Script" path="res://ui/chat.gd" id="4"]
 
 [node name="GameWorld" type="Node3D"]
 script = ExtResource("1")
@@ -25,6 +26,14 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
 script = ExtResource("2")
+
+[node name="Chat" type="Control" parent="Screen"]
+unique_name_in_owner = true
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("4")
 
 [node name="InventoryScreen" type="ColorRect" parent="Screen"]
 unique_name_in_owner = true

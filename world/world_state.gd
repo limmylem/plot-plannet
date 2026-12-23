@@ -3,8 +3,13 @@ extends RefCounted
 ## Everything about a world that isn't decided by its seed. This is what gets
 ## saved: time, players, dug ground, gathered plants and dropped items.
 
+signal plant_gathered(chunk: Vector2i, plant: int, minute: float)
+signal tree_chopped(tree: Vector3i, hits: float)
+## A drop appeared, changed its count or was used up.
+signal drop_changed(number: int)
+
 ## Raise this when the saved layout changes, and add a step to _upgrade.
-const FORMAT: int = 1
+const FORMAT: int = 2
 const SETTINGS_PATH: String = "res://data/saving.json"
 const GATHERING_PATH: String = "res://data/gathering.json"
 const TIME_PATH: String = "res://data/time.json"
@@ -15,6 +20,8 @@ const REGION_PREFIX: String = "verda_"
 const NEVER: float = -1.0
 
 var world_seed: int
+## A random name for this world, so that friends can prove who they are in it.
+var world_id: String
 ## Real minutes of play time in the world, which also gives the time of day.
 var minutes: float
 var players: Dictionary[String, PlayerState] = {}
@@ -24,6 +31,9 @@ var gathered: Dictionary[Vector2i, Dictionary] = {}
 ## Drop number to {"id", "count", "position"}.
 var drops: Dictionary[int, Dictionary] = {}
 var next_drop: int = 1
+## Hits so far on trees that are still standing: chunk x, chunk y and plant id.
+## Not saved, so a half-chopped tree heals when the world is closed.
+var chops: Dictionary[Vector3i, float] = {}
 var gathering: Dictionary
 ## Real minutes in one day and night.
 var day_minutes: float
@@ -33,6 +43,7 @@ var _region_chunks: int
 
 func _init(p_seed: int) -> void:
 	world_seed = p_seed
+	world_id = _new_id()
 	var time: Dictionary = DataFile.load_dict(TIME_PATH)
 	minutes = time["start_minutes_after_sunrise"]
 	day_minutes = float(time["daylight_minutes"]) + float(time["night_minutes"])
@@ -50,6 +61,7 @@ func mark_gathered(chunk: Vector2i, plant: int, minute: float) -> void:
 	if not gathered.has(chunk):
 		gathered[chunk] = {}
 	gathered[chunk][plant] = minute
+	plant_gathered.emit(chunk, plant, minute)
 
 
 func is_gathered(chunk: Vector2i, plant: int, regrow_minutes: float) -> bool:
@@ -77,14 +89,43 @@ func add_drop(id: String, count: int, position: Vector3) -> int:
 	var number: int = next_drop
 	next_drop += 1
 	drops[number] = {"id": id, "count": count, "position": position}
+	drop_changed.emit(number)
 	return number
+
+
+## Changes how many are left in a drop. None left means it's gone.
+func set_drop_count(number: int, count: int) -> void:
+	if count > 0:
+		drops[number]["count"] = count
+	else:
+		drops.erase(number)
+	drop_changed.emit(number)
+
+
+## Remembers the hits on a tree. 0 forgets them.
+func set_chops(tree: Vector3i, hits: float) -> void:
+	if hits > 0.0:
+		chops[tree] = hits
+	else:
+		chops.erase(tree)
+	tree_chopped.emit(tree, hits)
+
+
+## A copy of the world for a player who is joining. It holds nobody else's
+## things, and calls them the local player, because on their computer they are.
+func snapshot_for(player_id: String, chunk_m: int) -> Dictionary[String, Dictionary]:
+	var parts: Dictionary[String, Dictionary] = snapshot(chunk_m)
+	parts[PLAYERS_PART]["players"] = {
+		GameWorld.LOCAL_PLAYER: parts[PLAYERS_PART]["players"][player_id],
+	}
+	return parts
 
 
 ## Copies everything as it is right now. Quick, so it can run between frames.
 func snapshot(chunk_m: int) -> Dictionary[String, Dictionary]:
 	var parts: Dictionary[String, Dictionary] = {}
 	parts[WORLD_PART] = {
-		"format": FORMAT, "seed": world_seed, "minutes": minutes, "next_drop": next_drop,
+		"format": FORMAT, "seed": world_seed, "id": world_id, "minutes": minutes, "next_drop": next_drop,
 	}
 	var player_data: Dictionary = {}
 	for id: String in players:
@@ -122,7 +163,7 @@ static func decode(files: Dictionary[String, PackedByteArray]) -> WorldState:
 	for part: String in files:
 		# bytes_to_var never creates objects, so a file can't run any code.
 		var value: Variant = bytes_to_var(files[part])
-		if not value is Dictionary or not _upgrade(value):
+		if not value is Dictionary or not _upgrade(value, part):
 			return null
 		parts[part] = value
 	if not parts.has(WORLD_PART) or not parts.has(PLAYERS_PART):
@@ -130,6 +171,7 @@ static func decode(files: Dictionary[String, PackedByteArray]) -> WorldState:
 
 	var world: Dictionary = parts[WORLD_PART]
 	var state: WorldState = WorldState.new(world["seed"])
+	state.world_id = world["id"]
 	state.minutes = world["minutes"]
 	state.next_drop = world["next_drop"]
 	for id: String in parts[PLAYERS_PART]["players"]:
@@ -144,11 +186,24 @@ static func decode(files: Dictionary[String, PackedByteArray]) -> WorldState:
 	return state
 
 
-# Brings an older save up to today's layout, one format at a time. Format 1 is
-# the first, so there is nothing to change yet.
-static func _upgrade(part: Dictionary) -> bool:
+# Brings an older save up to today's layout, one format at a time.
+static func _upgrade(part: Dictionary, part_name: String) -> bool:
 	var format: Variant = part.get("format")
-	return format is int and format >= 1 and format <= FORMAT
+	if not format is int or format < 1 or format > FORMAT:
+		return false
+	if format == 1:
+		# Format 2 added co-op: an id for the world and names for players.
+		if part_name == WORLD_PART:
+			part["id"] = _new_id()
+		elif part_name == PLAYERS_PART:
+			for id: String in part["players"]:
+				part["players"][id]["name"] = ""
+	part["format"] = FORMAT
+	return true
+
+
+static func _new_id() -> String:
+	return Crypto.new().generate_random_bytes(16).hex_encode()
 
 
 func _region_part(regions: Dictionary[Vector2i, Dictionary], region: Vector2i) -> Dictionary:

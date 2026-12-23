@@ -269,7 +269,7 @@ func test_random_play_with_saves_and_crashes_never_changes_the_totals() -> void:
 	bag.add("wood", 100)
 	bag.add("fibre", 60)
 	bag.add("torch", 31)
-	var recipes: Array[Dictionary] = world.host.recipes()
+	var recipes: Array[Dictionary] = world.rules.recipes.values()
 	var host: Host = world.host
 	var wanted: Dictionary[String, int] = {}
 	for id: String in ["stone", "wood", "fibre", "torch", "stone_axe", "stone_pick"]:

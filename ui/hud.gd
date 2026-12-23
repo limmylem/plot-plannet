@@ -49,7 +49,6 @@ func setup(world: GameWorld) -> void:
 		row.add_child(slot)
 		_slots.append(slot)
 	world.state.player(GameWorld.LOCAL_PLAYER).inventory.changed.connect(_show_slots)
-	world.player.tools.refused.connect(show_message)
 	_show_slots()
 	show()
 
@@ -81,7 +80,9 @@ func _show_target() -> void:
 		return
 	var tree: Dictionary = Plants.tree_from_hit(hit)
 	if not tree.is_empty():
-		_progress.value = _world.host.chop_progress(tree["chunk"], tree["id"])
+		var chunk: Vector2i = tree["chunk"]
+		var hits: float = _world.state.chops.get(Vector3i(chunk.x, chunk.y, tree["id"]), 0.0)
+		_progress.value = hits / float(_world.state.gathering["tree_hits_with_axe"])
 		_progress.visible = _progress.value > 0.0
 	elif hit["collider"] == _world.terrain:
 		var ore: String = _world.ores.ore_at(hit["position"])

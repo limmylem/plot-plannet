@@ -26,6 +26,7 @@ var _tasks: Dictionary[Vector2i, int] = {}
 var _finished: Dictionary[Vector2i, Array] = {}
 var _lock: Mutex = Mutex.new()
 var _plants: Dictionary[Vector2i, Array] = {}
+var _far_plants: Dictionary[Vector2i, Array] = {}
 var _shown: Dictionary[Vector2i, Node3D] = {}
 var _solid: Dictionary[Vector2i, StaticBody3D] = {}
 
@@ -100,7 +101,14 @@ func standing_in(chunk: Vector2i) -> Array[WorldGen.Plant]:
 
 ## Everything that belongs in a chunk, gathered or not.
 func all_in(chunk: Vector2i) -> Array:
-	return _plants[chunk] if _plants.has(chunk) else _gen.plants_in_chunk(chunk)
+	if _plants.has(chunk):
+		return _plants[chunk]
+	# Friends may be far from the player here, so keep the chunks they ask about.
+	if not _far_plants.has(chunk):
+		if _far_plants.size() > 100:
+			_far_plants.clear()
+		_far_plants[chunk] = _gen.plants_in_chunk(chunk)
+	return _far_plants[chunk]
 
 
 ## Draws a chunk again after something was gathered or grew back.

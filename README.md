@@ -62,3 +62,21 @@ open "Plot Planet.app" --args -- --walk-test
 ```
 
 Use `--walk-test=1` for a one-minute version.
+
+## Play with friends
+
+Everyone needs the same version. The host chooses **Friends can join my world: Yes**, then opens a
+world. The address to share is shown in the chat. Friends type it under **Friend's address** and
+choose **Join**. Allow the game through the firewall if the computer asks.
+
+To check co-op on one computer, run the game with `--coop-test`. On Windows:
+
+```bat
+PlotPlanet.exe -- --coop-test
+```
+
+On a Mac:
+
+```bash
+open "Plot Planet.app" --args -- --coop-test
+```

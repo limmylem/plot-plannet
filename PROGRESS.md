@@ -36,7 +36,9 @@ The owner confirmed that it runs well on their computer.
 - Terrain noise must be `ZN_FastNoiseLite`. Godot's own noise is much slower in the add-on.
 - Biomes follow from height, temperature and rainfall, so they never change the ground's shape.
 
-## Milestone 2: Gathering, items and saving — built, needs a check on a real computer
+## Milestone 2: Gathering, items and saving — done
+
+The owner confirmed that it works on their computer.
 
 | Done when | Status |
 | --- | --- |
@@ -84,4 +86,52 @@ The owner confirmed that it runs well on their computer.
 - Hills aren't a biome, so coal appears wherever the land is at least 18 m high.
 - `WorldGen.is_in_vein` and `ground.gdshader` share one formula. Change both together.
 
-## Next: Milestone 3, Co-op
+## Milestone 3: Co-op — built, needs a check with two real computers
+
+| Done when | Status |
+| --- | --- |
+| Two copies on one PC can play together, then two PCs | Two copies on one computer pass, tested with `--coop-test`. **Two computers haven't been tried yet** |
+| A joining player sees every change made before they arrived | Passes. Dug ground, picked plants and dropped items match exactly |
+| A fake request for free items is refused | Passes. All 21 kinds of fake request are refused, and nobody can send messages as the host |
+| A disconnected player keeps their items when they return | Passes, in the same place and also through a save and load |
+
+### What works
+
+- Up to 8 players. The host picks "Friends can join my world: Yes" before opening a world. Friends
+  type the host's address and choose Join.
+- Everyone sees the others move, crouch and hold things, with names above their heads, and sees all
+  digging, chopping, picking and dropping as it happens.
+- Text chat with Enter.
+- `Host.handle` is the only way in for a request, including the host's own. It checks distance, land
+  (everyone is allowed until Milestone 4), items, values and speed.
+- The host puts back players who move in impossible ways.
+- Worlds from Milestone 2 still open. They are upgraded to save format 2.
+
+### Known limits
+
+- Friends on another network can only join if the host's router forwards UDP port 24565.
+- The connection isn't encrypted. Only play with people you trust on networks you trust.
+- Nothing was tested over a slow or lossy connection.
+- Players pass through each other, and other players don't have walking animations.
+- When the host leaves, everyone returns to the menu. Friends can't save the world.
+- A friend's key is in `user://profile.json`. Losing that file makes them a new player.
+- Fresh holes far from the player may not show until someone comes within about 128 m. The add-on
+  then reports "Destination block not found", which is harmless.
+
+### How to test it yourself
+
+1. Run the game with `-- --coop-test`. It starts a second copy by itself and shows the result.
+2. Open the game twice. In one, choose "Friends can join my world: Yes" and open a world. In the
+   other, type `127.0.0.1` and choose Join.
+3. Do the same on two computers on one network, with the address shown in the host's chat.
+4. Dig, drop and pick things up on both. Leave and join again, and check that the items are kept.
+
+### Decisions
+
+- Joining sends the whole list of changes, then live events. Digs can be repeated or arrive in any
+  order without changing the result, so nothing is missed while a player is loading.
+- A player proves who they are with a secret key, scrambled differently for each world. The save
+  holds only a second scramble of it.
+- `core/coop_test.gd` and `core/coop_bot.gd` ship with the game, so any build can be checked.
+
+## Next: Milestone 4, Plots and money

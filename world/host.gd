@@ -3,32 +3,59 @@ extends RefCounted
 ## The one place that changes the world. Players ask, and the host checks every
 ## request before doing it. Each request returns "" if it worked, or the reason
 ## it didn't in plain words.
+##
+## The five checks: near enough (_is_near), allowed on this land (_is_allowed),
+## has what it takes (each request), sensible values (handle), and not too fast
+## (handle for everything together, _is_too_soon for each kind of action).
 
 const TOO_FAR: String = "Too far away"
 const TOO_FAST: String = "Too fast"
 const NOT_POSSIBLE: String = "That isn't possible"
 const BACKPACK_FULL: String = "Your backpack is full"
+const NOT_ALLOWED: String = "You can't do that on this land"
+const NEEDS_DIGGER: String = "You need a pick or a shovel in your hand"
+## Every request a player can make, with the kinds of value it takes. Anything
+## else is refused before it gets near the world.
+const REQUESTS: Dictionary[String, Array] = {
+	"dig": [TYPE_VECTOR3],
+	"chop": [TYPE_VECTOR2I, TYPE_INT],
+	"pick_plant": [TYPE_VECTOR2I, TYPE_INT],
+	"pick_drop": [TYPE_INT],
+	"drop_material": [TYPE_STRING, TYPE_INT],
+	"drop_slot": [TYPE_INT],
+	"swap_slots": [TYPE_INT, TYPE_INT],
+	"select": [TYPE_INT],
+	"craft": [TYPE_STRING],
+	"chat": [TYPE_STRING],
+}
 
 var _world: GameWorld
 var _state: WorldState
 var _rules: Dictionary
-var _recipes: Dictionary[String, Dictionary] = {}
+var _net: Dictionary
 ## When each player may next do each kind of action, in milliseconds.
 var _ready_at: Dictionary[String, int] = {}
-## Chops so far on trees that are still standing.
-var _chops: Dictionary[Vector3i, float] = {}
+## How many requests each player has left, and when that was worked out.
+var _budgets: Dictionary[String, Vector2] = {}
 
 
 func _init(world: GameWorld) -> void:
 	_world = world
 	_state = world.state
 	_rules = _state.gathering
-	for recipe: Dictionary in DataFile.load_dict("res://data/recipes.json")["hands"]:
-		_recipes[recipe["id"]] = recipe
+	_net = DataFile.load_dict(Session.DATA_PATH)
 
 
-func recipes() -> Array[Dictionary]:
-	return _recipes.values()
+## The only way in. Takes a request from any player, including the host's own.
+func handle(player_id: String, action: String, args: Array) -> String:
+	if _is_flooding(player_id):
+		return TOO_FAST
+	if not REQUESTS.has(action) or args.size() != REQUESTS[action].size():
+		return NOT_POSSIBLE
+	for i: int in args.size():
+		if typeof(args[i]) != REQUESTS[action][i]:
+			return NOT_POSSIBLE
+	return callv("request_" + action, [player_id] + args)
 
 
 ## Digs one scoop of ground and puts what was in it in the player's backpack.
@@ -39,8 +66,10 @@ func request_dig(player_id: String, center: Vector3) -> String:
 		return TOO_FAR
 	var player: PlayerState = _state.player(player_id)
 	var kind: String = Items.tool_kind(player.held_item())
-	if not _rules["dig_interval_s"].has(kind):
-		return "You need a pick or a shovel in your hand"
+	if not _world.rules.can_dig_with(kind):
+		return NEEDS_DIGGER
+	if not _is_allowed(player_id, center):
+		return NOT_ALLOWED
 	var radius: float = _rules["dig_radius_m"]
 	if center.y - radius <= _world.gen.bedrock + 1.0:
 		return "Bedrock can't be dug"
@@ -66,7 +95,7 @@ func request_dig(player_id: String, center: Vector3) -> String:
 		total += units[id]
 	if total > player.inventory.max_units - player.inventory.units_used():
 		return BACKPACK_FULL
-	_start_wait(player_id, "dig", dig_interval(kind, center))
+	_start_wait(player_id, "dig", _world.rules.dig_interval(kind, center))
 
 	for id: String in found:
 		player.leftovers[id] = found[id] + player.leftovers.get(id, 0.0) - units[id]
@@ -77,19 +106,10 @@ func request_dig(player_id: String, center: Vector3) -> String:
 	return ""
 
 
-## Seconds between scoops, which depends on the tool and the ground.
-func dig_interval(tool_kind: String, center: Vector3) -> float:
-	var is_soil: bool = _depth(center) < _rules["soil_depth_m"]
-	return _rules["dig_interval_s"][tool_kind]["soil" if is_soil else "rock"]
-
-
-## What plain ground gives at this point.
-func ground_at(position: Vector3) -> String:
-	return _soil_at(position) if _depth(position) < _rules["soil_depth_m"] else _rules["rock"]
-
-
 ## Hits a tree once. The last hit fells it.
 func request_chop(player_id: String, chunk: Vector2i, plant_id: int) -> String:
+	if not _is_chunk_near(player_id, chunk):
+		return TOO_FAR
 	var tree: WorldGen.Plant = _world.plants.find(chunk, plant_id)
 	if tree == null or not tree.is_tree:
 		return NOT_POSSIBLE
@@ -97,6 +117,8 @@ func request_chop(player_id: String, chunk: Vector2i, plant_id: int) -> String:
 	trunk.y = clampf(_world.eye_of(player_id).y, trunk.y, trunk.y + 6.0)
 	if not _is_near(player_id, trunk):
 		return TOO_FAR
+	if not _is_allowed(player_id, trunk):
+		return NOT_ALLOWED
 	var player: PlayerState = _state.player(player_id)
 	if player.inventory.room_for("wood") < int(_rules["tree_wood"]):
 		return BACKPACK_FULL
@@ -106,29 +128,28 @@ func request_chop(player_id: String, chunk: Vector2i, plant_id: int) -> String:
 
 	var key: Vector3i = Vector3i(chunk.x, chunk.y, plant_id)
 	var has_axe: bool = Items.tool_kind(player.held_item()) == "axe"
-	_chops[key] = _chops.get(key, 0.0) + (1.0 if has_axe else float(_rules["hands_speed"]))
-	if _chops[key] < _rules["tree_hits_with_axe"]:
+	var hits: float = _state.chops.get(key, 0.0) + (1.0 if has_axe else float(_rules["hands_speed"]))
+	if hits < _rules["tree_hits_with_axe"]:
+		_state.set_chops(key, hits)
 		return ""
-	_chops.erase(key)
+	_state.set_chops(key, 0.0)
 	_state.mark_gathered(chunk, plant_id, _state.minutes)
 	player.inventory.add("wood", _rules["tree_wood"])
 	_world.plants.refresh(chunk)
 	return ""
 
 
-## How close a tree is to falling, from 0 to 1.
-func chop_progress(chunk: Vector2i, plant_id: int) -> float:
-	var chops: float = _chops.get(Vector3i(chunk.x, chunk.y, plant_id), 0.0)
-	return chops / float(_rules["tree_hits_with_axe"])
-
-
 ## Picks up a loose stick, rock or plant.
 func request_pick_plant(player_id: String, chunk: Vector2i, plant_id: int) -> String:
+	if not _is_chunk_near(player_id, chunk):
+		return TOO_FAR
 	var plant: WorldGen.Plant = _world.plants.find(chunk, plant_id)
 	if plant == null or plant.is_tree:
 		return NOT_POSSIBLE
 	if not _is_near(player_id, plant.transform.origin):
 		return TOO_FAR
+	if not _is_allowed(player_id, plant.transform.origin):
+		return NOT_ALLOWED
 	if _is_too_soon(player_id, "pick up"):
 		return TOO_FAST
 	_start_wait(player_id, "pick up", _rules["pick_up_interval_s"])
@@ -147,6 +168,8 @@ func request_pick_drop(player_id: String, number: int) -> String:
 	var drop: Dictionary = _state.drops[number]
 	if not _is_near(player_id, drop["position"]):
 		return TOO_FAR
+	if not _is_allowed(player_id, drop["position"]):
+		return NOT_ALLOWED
 	if _is_too_soon(player_id, "pick up"):
 		return TOO_FAST
 	_start_wait(player_id, "pick up", _rules["pick_up_interval_s"])
@@ -154,9 +177,7 @@ func request_pick_drop(player_id: String, number: int) -> String:
 	var taken: int = mini(drop["count"], inventory.room_for(drop["id"]))
 	if taken <= 0 or not inventory.add(drop["id"], taken):
 		return BACKPACK_FULL
-	drop["count"] -= taken
-	if drop["count"] == 0:
-		_state.drops.erase(number)
+	_state.set_drop_count(number, drop["count"] - taken)
 	return ""
 
 
@@ -192,12 +213,12 @@ func request_select(player_id: String, slot: int) -> String:
 
 
 func request_craft(player_id: String, recipe_id: String) -> String:
-	if not _recipes.has(recipe_id):
+	if not _world.rules.recipes.has(recipe_id):
 		return NOT_POSSIBLE
 	var inventory: Inventory = _state.player(player_id).inventory
-	if not inventory.can_afford(_recipes[recipe_id]["needs"]):
+	if not inventory.can_afford(_world.rules.recipes[recipe_id]["needs"]):
 		return "You don't have the materials"
-	return "" if inventory.craft(_recipes[recipe_id]) else BACKPACK_FULL
+	return "" if inventory.craft(_world.rules.recipes[recipe_id]) else BACKPACK_FULL
 
 
 # Units of each material in the ground a scoop would take out. Every voxel counts
@@ -213,7 +234,7 @@ func _measure_scoop(center: Vector3, radius: float) -> Dictionary[String, float]
 	tool.mode = VoxelTool.MODE_REMOVE
 	tool.do_sphere(center - Vector3(first), radius)
 	var surface: float = _world.gen.height_at(center.x, center.z)
-	var soil: String = _soil_at(center)
+	var soil: String = _world.rules.soil_at(center)
 	var veins: Array[WorldGen.Vein] = _world.ores.veins_touching(center, radius + 1.0)
 	var found: Dictionary[String, float] = {}
 	for x: int in ground.get_size().x:
@@ -254,19 +275,33 @@ func _topple_plants(center: Vector3, radius: float) -> void:
 			if was_standing and plant.is_tree:
 				_state.add_drop("wood", _rules["tree_wood"], base + Vector3.UP * 1.5)
 			_state.mark_gathered(chunk, plant.id, WorldState.NEVER)
-			_chops.erase(Vector3i(chunk.x, chunk.y, plant.id))
+			_state.set_chops(Vector3i(chunk.x, chunk.y, plant.id), 0.0)
 			is_changed = is_changed or was_standing
 		if is_changed:
 			_world.plants.refresh(chunk)
 
 
-func _depth(position: Vector3) -> float:
-	return _world.gen.height_at(position.x, position.z) - position.y
+## Says something to everyone.
+func request_chat(player_id: String, text: String) -> String:
+	if _is_too_soon(player_id, "chat"):
+		return TOO_FAST
+	text = Profile.clean_text(text, _net["chat_length"])
+	if text.is_empty():
+		return NOT_POSSIBLE
+	_start_wait(player_id, "chat", _net["chat_interval_s"])
+	_world.chat_said.emit(_state.player(player_id).name, text)
+	return ""
 
 
-func _soil_at(position: Vector3) -> String:
-	var biome: int = _world.gen.column_at(position.x, position.z).biome
-	return _rules["soil_by_biome"].get(_world.gen.biome_id(biome), _rules["rock"])
+# Nobody owns land yet, so everyone may do everything everywhere. Milestone 4
+# fills this in with plots and permissions.
+func _is_allowed(_player_id: String, _position: Vector3) -> bool:
+	return true
+
+
+func _is_chunk_near(player_id: String, chunk: Vector2i) -> bool:
+	var offset: Vector2i = chunk - _world.gen.chunk_at(_world.eye_of(player_id))
+	return absi(offset.x) <= 1 and absi(offset.y) <= 1
 
 
 func _is_near(player_id: String, target: Vector3) -> bool:
@@ -275,10 +310,23 @@ func _is_near(player_id: String, target: Vector3) -> bool:
 	return target.is_finite() and eye.distance_to(target) <= float(_rules["reach_m"]) + 0.5
 
 
+# Requests don't arrive evenly over a network, so one may come a little early.
+# The wait still adds up in full, so nobody can go faster for long.
 func _is_too_soon(player_id: String, action: String) -> bool:
-	return Time.get_ticks_msec() < _ready_at.get(player_id + " " + action, 0)
+	var early: float = _net["lag_allowance_s"]
+	return Time.get_ticks_msec() < _ready_at.get(player_id + " " + action, 0) - int(early * 1000.0)
 
 
-# A tenth less than the real wait, so a small delay never refuses a fair request.
 func _start_wait(player_id: String, action: String, seconds: float) -> void:
-	_ready_at[player_id + " " + action] = Time.get_ticks_msec() + int(seconds * 900.0)
+	var key: String = player_id + " " + action
+	_ready_at[key] = maxi(_ready_at.get(key, 0), Time.get_ticks_msec()) + int(seconds * 1000.0)
+
+
+# Everyone gets a steady allowance of requests, with some saved up for a burst.
+func _is_flooding(player_id: String) -> bool:
+	var burst: float = _net["request_burst"]
+	var now: float = Time.get_ticks_msec() / 1000.0
+	var budget: Vector2 = _budgets.get(player_id, Vector2(burst, now))
+	var left: float = minf(budget.x + (now - budget.y) * float(_net["requests_per_second"]), burst)
+	_budgets[player_id] = Vector2(maxf(left - 1.0, 0.0), now)
+	return left < 1.0

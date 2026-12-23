@@ -5,6 +5,8 @@ const MAIN_MENU: String = "res://ui/main_menu.tscn"
 const GAME_WORLD: String = "res://world/game_world.tscn"
 const SMOKE_TEST_ARG: String = "--smoke-test"
 const WALK_TEST_ARG: String = "--walk-test"
+const COOP_TEST_ARG: String = "--coop-test"
+const COOP_BOT_ARG: String = "--coop-bot="
 const SMOKE_FRAMES: int = 30
 const SMOKE_SECONDS: float = 60.0
 const SMOKE_SEED: int = 42
@@ -16,6 +18,10 @@ var world_state: WorldState
 var world_folder: String = ""
 ## Something to tell the player once the world opens.
 var world_notice: String = ""
+## True if friends may join the next world that opens.
+var is_open_to_friends: bool = false
+## Something to tell the player when the menu opens.
+var menu_notice: String = ""
 
 var _is_changing: bool = false
 
@@ -23,6 +29,8 @@ var _is_changing: bool = false
 func _ready() -> void:
 	Controls.register()
 	get_tree().auto_accept_quit = false
+	Net.world_received.connect(_open_joined_world)
+	Net.closed.connect(_on_connection_closed)
 	if SMOKE_TEST_ARG in OS.get_cmdline_user_args():
 		_run_smoke_test()
 	for argument: String in OS.get_cmdline_user_args():
@@ -31,6 +39,12 @@ func _ready() -> void:
 			if "=" in argument:
 				walk.minutes = argument.get_slice("=", 1).to_float()
 			add_child.call_deferred(walk)
+		elif argument == COOP_TEST_ARG:
+			add_child.call_deferred(CoopTest.new())
+		elif argument.begins_with(COOP_BOT_ARG):
+			var bot: CoopBot = CoopBot.new()
+			bot.visit = argument.trim_prefix(COOP_BOT_ARG).to_int()
+			add_child.call_deferred(bot)
 
 
 func _notification(what: int) -> void:
@@ -69,10 +83,26 @@ func load_world(folder: String) -> String:
 	return ""
 
 
+# A friend's world is never saved here. Only the host keeps it.
+func _open_joined_world(state: WorldState) -> void:
+	world_state = state
+	world_folder = ""
+	world_notice = ""
+	_change_scene(GAME_WORLD)
+
+
+# The menu shows its own connection problems. This is for losing it while playing.
+func _on_connection_closed(reason: String) -> void:
+	if get_tree().current_scene is GameWorld:
+		menu_notice = reason
+		open_main_menu()
+
+
 ## Saves the world if one is open, then closes the game.
 func quit(exit_code: int = 0) -> void:
 	var world: GameWorld = get_tree().current_scene as GameWorld
 	if world == null or world.save_before_leaving():
+		Net.stop()
 		get_tree().quit(exit_code)
 
 
@@ -84,6 +114,7 @@ func _change_scene(path: String) -> void:
 		if not world.save_before_leaving():
 			return
 		_is_changing = true
+		Net.stop()
 		world.close()
 		await get_tree().process_frame
 		_is_changing = false

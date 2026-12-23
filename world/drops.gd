@@ -9,6 +9,7 @@ static var _meshes: Dictionary[String, ArrayMesh] = {}
 
 var _world: GameWorld
 var _bodies: Dictionary[int, RigidBody3D] = {}
+var _moved: Dictionary[int, Vector3] = {}
 
 
 func setup(world: GameWorld) -> void:
@@ -27,13 +28,26 @@ func _physics_process(_delta: float) -> void:
 		if not _bodies.has(number):
 			_bodies[number] = _make_body(drops[number])
 		var body: RigidBody3D = _bodies[number]
+		if _world.host == null:
+			# The host works out where things fall. This only follows.
+			body.position = body.position.lerp(drops[number]["position"], 0.25)
+			continue
 		# Things only fall where the ground is loaded, or they'd fall through it.
 		if body.sleeping and not body.freeze:
 			continue
 		body.freeze = not _world.is_ground_ready(body.position)
 		if not body.freeze:
 			_keep_out_of_ground(body)
-			drops[number]["position"] = body.position
+			if body.position.distance_to(drops[number]["position"]) > 0.005:
+				_moved[number] = body.position
+				drops[number]["position"] = body.position
+
+
+## The drops that moved since the last time this was asked.
+func take_moved() -> Dictionary[int, Vector3]:
+	var moved: Dictionary[int, Vector3] = _moved.duplicate()
+	_moved.clear()
+	return moved
 
 
 func wake_near(at: Vector3, distance: float) -> void:

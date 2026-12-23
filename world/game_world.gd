@@ -4,6 +4,9 @@ extends Node3D
 ## in the WorldState, and saves it. The Host makes every change.
 
 signal loaded
+signal dug(center: Vector3, radius: float)
+## Someone said something. Without a speaker, it's news from the game.
+signal chat_said(speaker: String, text: String)
 
 const VIEW_PATH: String = "res://data/world_view.json"
 const SAVING_PATH: String = "res://data/saving.json"
@@ -19,7 +22,11 @@ const PLAYER_SCENE: PackedScene = preload("res://player/player.tscn")
 
 var gen: WorldGen
 var state: WorldState
+var rules: Rules
+## Makes every change. On a friend's computer this is null, and requests go to
+## the player who hosts the world.
 var host: Host
+var sync: WorldSync = WorldSync.new()
 var player: Player
 var sky: WorldSky
 var plants: Plants
@@ -27,6 +34,7 @@ var ores: OreMap
 var drops: Drops
 var terrain: VoxelLodTerrain
 var is_loaded: bool = false
+var full_detail_m: float
 
 var _view: Dictionary
 var _maps: WorldMaps
@@ -44,6 +52,7 @@ var _failed_leave_ms: int = -1000000
 @onready var _underwater: ColorRect = %Underwater
 @onready var _seed_label: Label = %SeedLabel
 @onready var hud: Hud = %Hud
+@onready var chat: Chat = %Chat
 @onready var inventory_screen: InventoryScreen = %InventoryScreen
 
 
@@ -52,6 +61,7 @@ func _ready() -> void:
 	gen = WorldGen.new(state.world_seed)
 	_autosave_seconds = float(DataFile.load_dict(SAVING_PATH)["autosave_minutes"]) * 60.0
 	_view = DataFile.load_dict(VIEW_PATH)
+	full_detail_m = _view["full_detail_m"]
 	_seed_label.text = "World %d" % gen.world_seed
 	hud.hide()
 	_maps = WorldMaps.new(gen, _view["map_pixels"])
@@ -67,7 +77,12 @@ func _ready() -> void:
 	plants = Plants.new()
 	add_child(plants)
 	plants.setup(gen, state, _view["plants"])
-	host = Host.new(self)
+	rules = Rules.new(gen, state.gathering)
+	if not Net.is_client():
+		host = Host.new(self)
+		state.player(LOCAL_PLAYER).name = Net.profile.name
+	add_child(sync)
+	sync.setup(self)
 	_add_player()
 	drops = Drops.new()
 	add_child(drops)
@@ -82,11 +97,16 @@ func _ready() -> void:
 	_loading_screen.hide()
 	hud.setup(self)
 	inventory_screen.setup(self)
+	chat.setup(self)
 	is_loaded = true
 	player.is_active = true
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if not App.world_notice.is_empty():
 		hud.show_message(App.world_notice, 12.0)
+	if host == null:
+		Net.start_listening()
+	elif App.is_open_to_friends:
+		_let_friends_in()
 	loaded.emit()
 
 
@@ -130,6 +150,33 @@ func _unhandled_input(event: InputEvent) -> void:
 		App.open_main_menu()
 
 
+## Asks for something to be done. The host's answer comes straight back: "" if it
+## worked, or why not. On a friend's computer it's always "", and a refusal
+## arrives a moment later through answer().
+func ask(action: String, args: Array) -> String:
+	if host != null:
+		return host.handle(LOCAL_PLAYER, action, args)
+	Net.ask(action, args)
+	return ""
+
+
+## Shows the player why something didn't work, if it's worth reading.
+func answer(reason: String) -> void:
+	if not reason in ["", Host.TOO_FAST, Host.TOO_FAR, Host.NOT_POSSIBLE]:
+		hud.show_message(reason)
+
+
+func _let_friends_in() -> void:
+	var problem: String = Net.start_hosting(self)
+	if not problem.is_empty():
+		hud.show_message(problem, 12.0)
+		return
+	var addresses: PackedStringArray = Net.local_addresses()
+	chat.add_line("", "Friends can join this world.")
+	if not addresses.is_empty():
+		chat.add_line("", "On your network, the address is %s" % " or ".join(addresses))
+
+
 ## Starts saving. The copy is taken now, all at once, and the slow part of
 ## writing it to disk happens on another thread.
 func save() -> void:
@@ -170,15 +217,24 @@ func save_before_leaving() -> bool:
 	return false
 
 
-func eye_of(_player_id: String) -> Vector3:
-	return player.eye_position()
+## Where a player's eyes are, as far as the host knows.
+func eye_of(player_id: String) -> Vector3:
+	if player_id == LOCAL_PLAYER:
+		return player.eye_position()
+	var other: RemotePlayer = sync.other(player_id)
+	var height: float = player.eye_height(other != null and other.is_crouched)
+	return state.player(player_id).position + Vector3.UP * height
 
 
 ## Where something lands when a player drops it: just in front of them.
-func drop_point(_player_id: String) -> Vector3:
+func drop_point(player_id: String) -> Vector3:
 	# Never twice the same place, or things would land inside each other.
 	var nudge: Vector3 = Vector3(randf_range(-0.12, 0.12), 0.0, randf_range(-0.12, 0.12))
-	return player.tools.point_ahead(1.2) + nudge
+	var saved: PlayerState = state.player(player_id)
+	if player_id == LOCAL_PLAYER:
+		_remember_player()
+	var way: Vector3 = Basis.from_euler(Vector3(saved.pitch, saved.yaw, 0.0)) * Vector3.FORWARD
+	return player.tools.point_ahead(eye_of(player_id), way, 1.2) + nudge
 
 
 ## False while there should be ground just below here but it can't be stood on
@@ -205,6 +261,14 @@ func is_solid(at: Vector3) -> bool:
 	return _tool.get_voxel_f_interpolated(at) < 0.0
 
 
+## True if a player standing here would be inside solid ground. Only certain
+## where the ground is loaded.
+func is_inside_ground(at: Vector3) -> bool:
+	if not at.is_finite() or not is_ground_editable(at, 3.0):
+		return false
+	return _tool.get_voxel_f_interpolated(at + Vector3.UP * 0.8) < -0.4
+
+
 ## True if the real ground here is loaded, so it can be dug.
 func is_ground_editable(center: Vector3, margin: float) -> bool:
 	return _tool.is_area_editable(
@@ -220,7 +284,8 @@ func copy_ground(corner: Vector3i, size: int) -> VoxelBuffer:
 	return buffer
 
 
-## Takes a ball out of the ground. Only the Host may call this.
+## Takes a ball out of the ground. Only for the Host, and for WorldSync when the
+## host says it happened.
 func remove_scoop(center: Vector3, radius: float) -> void:
 	_tool.mode = VoxelTool.MODE_REMOVE
 	_tool.do_sphere(center, radius)
@@ -229,6 +294,7 @@ func remove_scoop(center: Vector3, radius: float) -> void:
 		_tool, AABB(center - Vector3.ONE * margin, Vector3.ONE * margin * 2.0)
 	)
 	drops.wake_near(center, radius + 2.0)
+	dug.emit(center, radius)
 
 
 func _remember_player() -> void:

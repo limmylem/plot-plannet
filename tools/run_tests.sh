@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 GODOT="${GODOT:-godot}"
 LOGS="$(mktemp -d)"
 trap 'rm -rf "$LOGS"' EXIT
-SLOW="res://tests/world/test_game_world.gd res://tests/world/test_gathering.gd"
+SLOW="res://tests/world/test_game_world.gd res://tests/world/test_gathering.gd res://tests/net/test_session.gd"
 
 # The very first import crashes on exit with the terrain add-on, after its work is done.
 # A second pass is clean, so only a second failure counts.
@@ -29,11 +29,17 @@ for group in "${quick#,}" $SLOW; do
 	"$GODOT" --headless -s res://addons/gut/gut_cmdln.gd -gdir= -gtest="$group" >"$LOGS/$number.log" 2>&1 &
 	pids+=($!)
 done
+# Two real copies of the game, playing together.
+"$GODOT" --headless -- --coop-test >"$LOGS/coop.log" 2>&1 &
+coop=$!
 code=0
 for i in "${!pids[@]}"; do
 	wait "${pids[$i]}" || code=1
 	cat "$LOGS/$((i + 1)).log"
 done
+
+wait "$coop" || code=1
+cat "$LOGS/coop.log"
 
 # GUT skips a test file that doesn't compile, so treat that as a failure too.
 if grep -qE "SCRIPT ERROR|Parse Error" "$LOGS"/*.log; then

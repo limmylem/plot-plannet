@@ -4,9 +4,6 @@ extends Node3D
 ## out what they are looking at and asks the Host. Sits inside the camera, where
 ## it also shows the held item.
 
-## Asked for something the host said no to. The reason is worth showing.
-signal refused(reason: String)
-
 ## How close to the middle of the view something loose must be to pick it up.
 const PICK_UP_WIDTH_M: float = 0.45
 const REST_POSITION: Vector3 = Vector3(0.38, -0.42, -0.7)
@@ -17,6 +14,7 @@ var player: Player
 
 var _reach: float
 var _use_wait: float = 0.0
+var _pick_wait: float = 0.0
 var _held_id: String = ""
 var _swing: float = 1.0
 var _model: MeshInstance3D = MeshInstance3D.new()
@@ -42,11 +40,12 @@ func _process(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	_use_wait -= delta
+	_pick_wait -= delta
 	if not player.is_active or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
 	for i: int in int(player.world.state.gathering["quick_slots"]):
 		if Input.is_action_just_pressed("slot_%d" % (i + 1)):
-			player.world.host.request_select(GameWorld.LOCAL_PLAYER, i)
+			player.world.ask("select", [i])
 	if Input.is_action_pressed("use"):
 		_report(use(), Input.is_action_just_pressed("use"))
 	if Input.is_action_pressed("interact"):
@@ -60,18 +59,19 @@ func use() -> String:
 	var hit: Dictionary = look_hit()
 	if hit.is_empty():
 		return Host.TOO_FAR
-	var host: Host = player.world.host
+	var world: GameWorld = player.world
 	var tree: Dictionary = Plants.tree_from_hit(hit)
 	var reason: String = Host.NOT_POSSIBLE
 	var wait: float = 0.0
 	if not tree.is_empty():
-		reason = host.request_chop(GameWorld.LOCAL_PLAYER, tree["chunk"], tree["id"])
-		wait = player.world.state.gathering["chop_interval_s"]
-	elif hit["collider"] == player.world.terrain:
+		reason = world.ask("chop", [tree["chunk"], tree["id"]])
+		wait = world.state.gathering["chop_interval_s"]
+	elif hit["collider"] == world.terrain:
 		var kind: String = Items.tool_kind(_held_item())
-		reason = host.request_dig(GameWorld.LOCAL_PLAYER, hit["position"])
-		if reason.is_empty():
-			wait = host.dig_interval(kind, hit["position"])
+		if not world.rules.can_dig_with(kind):
+			return Host.NEEDS_DIGGER
+		wait = world.rules.dig_interval(kind, hit["position"])
+		reason = world.ask("dig", [hit["position"]])
 	if reason.is_empty():
 		_use_wait = wait
 		_swing = 0.0
@@ -80,13 +80,15 @@ func use() -> String:
 
 ## Picks up the loose thing the player is looking at.
 func pick_up() -> String:
+	if _pick_wait > 0.0:
+		return Host.TOO_FAST
 	var target: Dictionary = pick_up_target()
 	if target.is_empty():
 		return Host.NOT_POSSIBLE
-	var host: Host = player.world.host
+	_pick_wait = player.world.state.gathering["pick_up_interval_s"]
 	if target.has("drop"):
-		return host.request_pick_drop(GameWorld.LOCAL_PLAYER, target["drop"])
-	return host.request_pick_plant(GameWorld.LOCAL_PLAYER, target["chunk"], target["id"])
+		return player.world.ask("pick_drop", [target["drop"]])
+	return player.world.ask("pick_plant", [target["chunk"], target["id"]])
 
 
 ## The loose thing nearest to the middle of the view: {"name"} with either
@@ -125,21 +127,20 @@ func pick_up_target() -> Dictionary:
 
 ## What solid thing the player is looking at, if it's in reach.
 func look_hit() -> Dictionary:
-	return _ray(_reach)
+	return _ray(player.eye_position(), -global_basis.z, _reach)
 
 
-## A free point this far in front of the player, or nearer if something is there.
-func point_ahead(distance: float) -> Vector3:
-	var hit: Dictionary = _ray(distance + Drops.SIZE_M)
+## A free point this far from someone's eyes, or nearer if something is there.
+func point_ahead(eye: Vector3, way: Vector3, distance: float) -> Vector3:
+	var hit: Dictionary = _ray(eye, way, distance + Drops.SIZE_M)
 	if not hit.is_empty():
-		distance = player.eye_position().distance_to(hit["position"]) - Drops.SIZE_M
-	return player.eye_position() - global_basis.z * maxf(distance, 0.0)
+		distance = eye.distance_to(hit["position"]) - Drops.SIZE_M
+	return eye + way * maxf(distance, 0.0)
 
 
-func _ray(distance: float) -> Dictionary:
-	var from: Vector3 = player.eye_position()
+func _ray(from: Vector3, way: Vector3, distance: float) -> Dictionary:
 	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-		from, from - global_basis.z * distance, 1
+		from, from + way * distance, 1
 	)
 	query.exclude = [player.get_rid()]
 	return player.get_world_3d().direct_space_state.intersect_ray(query)
@@ -163,17 +164,20 @@ func _show_held_item() -> void:
 		return
 	_held_id = id
 	_model.mesh = null if id.is_empty() else Drops.mesh_for(id)
+	set_light(_light, id)
+
+
+## Turns a light on if this item gives light, and off if it doesn't.
+static func set_light(lamp: OmniLight3D, id: String) -> void:
 	var light: Dictionary = {} if id.is_empty() else Items.items()[id].get("light", {})
-	_light.visible = not light.is_empty()
-	if _light.visible:
-		_light.light_energy = light["energy"]
-		_light.omni_range = light["range_m"]
-		_light.light_color = Color.html(light["color"])
+	lamp.visible = not light.is_empty()
+	if lamp.visible:
+		lamp.light_energy = light["energy"]
+		lamp.omni_range = light["range_m"]
+		lamp.light_color = Color.html(light["color"])
 
 
 # While the button is held down, only the reasons worth reading are shown.
 func _report(reason: String, is_new_press: bool) -> void:
-	if reason.is_empty() or reason in [Host.TOO_FAST, Host.TOO_FAR, Host.NOT_POSSIBLE]:
-		return
 	if is_new_press or reason == Host.BACKPACK_FULL:
-		refused.emit(reason)
+		player.world.answer(reason)

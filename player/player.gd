@@ -75,6 +75,12 @@ func eye_position() -> Vector3:
 	return global_transform * _camera.position
 
 
+## How high the eyes are above the feet.
+func eye_height(crouched: bool) -> float:
+	var height: float = _crouch_height if crouched else _stand_height
+	return height - float(_data["eye_below_top_m"])
+
+
 func is_swimming() -> bool:
 	return world.gen.is_water(position + Vector3.UP * _capsule.height * 0.6)
 
@@ -88,7 +94,7 @@ func look_toward(target: Vector3) -> void:
 
 func _walk(delta: float) -> void:
 	var speed: float = _data["walk_speed"]
-	if _is_crouched():
+	if is_crouched():
 		speed = _data["crouch_speed"]
 	elif _pressed("sprint"):
 		speed = _data["sprint_speed"]
@@ -126,14 +132,14 @@ func _pressed(action: String) -> bool:
 	return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed(action)
 
 
-func _is_crouched() -> bool:
+func is_crouched() -> bool:
 	return _capsule.height < _stand_height - 0.01
 
 
 func _update_crouch() -> void:
 	if _pressed("crouch") and not is_swimming():
 		_set_height(_crouch_height)
-	elif _is_crouched():
+	elif is_crouched():
 		var room: Vector3 = Vector3.UP * (_stand_height - _crouch_height)
 		if not test_move(global_transform, room):
 			_set_height(_stand_height)

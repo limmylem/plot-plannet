@@ -54,3 +54,19 @@ func test_seed_box() -> void:
 	assert_ne(menu.chosen_seed(), 0)
 	menu.seed_input.text = ""
 	assert_ne(menu.chosen_seed(), menu.chosen_seed())
+
+
+func test_worlds_are_closed_to_friends_unless_chosen() -> void:
+	assert_false(App.is_open_to_friends)
+	assert_string_contains(menu.friends_button.text, "No")
+	menu.friends_button.button_pressed = true
+	assert_string_contains(menu.friends_button.text, "Yes")
+
+
+func test_a_wrong_address_is_explained() -> void:
+	menu.address_input.text = "   "
+	menu.join_friend()
+	assert_true(menu.join_button.disabled)
+	await wait_process_frames(3)
+	assert_string_contains(menu.message_label.text, "address")
+	assert_false(menu.join_button.disabled, "can try again")

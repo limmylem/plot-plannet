@@ -2,6 +2,7 @@ class_name PlayerState
 extends RefCounted
 ## Everything the host remembers about one player.
 
+var name: String = ""
 var inventory: Inventory
 var position: Vector3
 var yaw: float = 0.0
@@ -24,6 +25,7 @@ func held_item() -> String:
 
 func to_data() -> Dictionary:
 	return {
+		"name": name,
 		"inventory": inventory.to_data(),
 		"position": position,
 		"yaw": yaw,
@@ -35,6 +37,7 @@ func to_data() -> Dictionary:
 
 
 func load_data(data: Dictionary) -> void:
+	name = data["name"]
 	inventory.load_data(data["inventory"])
 	position = data["position"]
 	yaw = data["yaw"]

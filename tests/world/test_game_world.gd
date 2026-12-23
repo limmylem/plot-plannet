@@ -92,3 +92,39 @@ func test_water_is_only_under_the_sea() -> void:
 	var edge: float = world.gen.half_size - 10.0
 	assert_true(world.gen.is_water(Vector3(edge, -5, 0)))
 	assert_false(world.gen.is_water(Vector3(edge, 5, 0)))
+
+
+func test_digging_stored_ground_matches_digging_loaded_ground() -> void:
+	# A friend who isn't near a hole digs it in their stored copy instead.
+	var stored: TerrainStore = TerrainStore.new()
+	stored.load_blocks(world.state.terrain._blocks)
+	# Right where four blocks meet.
+	var around: Vector3 = (spot / 16.0).floor() * 16.0 + Vector3(-1, 0, -1)
+	for i: int in 5:
+		var center: Vector3 = around + Vector3(i * 0.6, -0.3 - i * 0.7, i * 0.4)
+		center.y += world.gen.height_at(around.x, around.z) - around.y
+		world.remove_scoop(center, 0.75)
+		stored.dig(world.terrain.generator, center, 0.75)
+		if i % 2 == 0:
+			stored.dig(world.terrain.generator, center, 0.75)  # Twice changes nothing.
+	var compared: int = 0
+	for key: Vector4i in stored._blocks:
+		if key.w > 0:
+			continue
+		compared += 1
+		var block: Vector3i = Vector3i(key.x, key.y, key.z)
+		var ground: VoxelBuffer = world.copy_ground(block * 16, 16)
+		var copy: VoxelBuffer = VoxelBuffer.new()
+		copy.create(16, 16, 16)
+		stored._load_voxel_block(copy, block, 0)
+		var worst: float = 0.0
+		for i: int in 4096:
+			var cell: Vector3i = Vector3i(i % 16, (i / 16) % 16, i / 256)
+			var channel: int = VoxelBuffer.CHANNEL_SDF
+			worst = maxf(worst, absf(
+				ground.get_voxel_f(cell.x, cell.y, cell.z, channel)
+				- copy.get_voxel_f(cell.x, cell.y, cell.z, channel)
+			))
+		# Ground is stored in steps of 1.5 cm, and each dig may round the other way.
+		assert_lt(worst, 0.04, "metres apart in block %s" % block)
+	assert_gt(compared, 3)
