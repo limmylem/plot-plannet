@@ -21,6 +21,8 @@ func setup(world: GameWorld) -> void:
 		state.plant_gathered.connect(_on_plant_gathered)
 		state.tree_chopped.connect(_on_tree_chopped)
 		state.drop_changed.connect(_on_drop_changed)
+		state.land.changed.connect(_on_land_changed)
+		state.market.changed.connect(_on_market_changed)
 		world.dug.connect(_on_dug)
 		world.chat_said.connect(_on_chat_said)
 		Net.player_joined.connect(_on_player_joined)
@@ -85,6 +87,8 @@ func _on_player_joined(peer: int) -> void:
 			Net.tell(peer, "player", [other_peer, Net.peers[other_peer].name])
 			Net.tell(other_peer, "player", [peer, joined.name])
 	Net.tell(peer, "chopped_all", [_world.state.chops])
+	_world.state.names = _world.state.known_names()
+	Net.tell_all("names", [_world.state.names])
 	_send_positions()
 	_world.chat_said.emit("", "%s joined" % joined.name)
 
@@ -125,7 +129,9 @@ func _on_bag_changed(peer: int) -> void:
 func _send_bags() -> void:
 	for peer: int in _changed_bags:
 		var player: PlayerState = _world.state.player(Net.peers[peer].player_id)
-		Net.tell(peer, "bag", [player.inventory.to_data(), player.selected_slot])
+		Net.tell(peer, "bag", [
+			player.inventory.to_data(), player.selected_slot, player.money, player.has_used_free_plot,
+		])
 	_changed_bags.clear()
 
 
@@ -149,6 +155,14 @@ func _on_tree_chopped(tree: Vector3i, hits: float) -> void:
 
 func _on_drop_changed(number: int) -> void:
 	Net.tell_all("drop", [number, _world.state.drops.get(number, {})])
+
+
+func _on_land_changed(chunk: Vector2i) -> void:
+	Net.tell_all("land", [chunk, _world.state.land.chunks.get(chunk, {})])
+
+
+func _on_market_changed() -> void:
+	Net.tell_all("market", [_world.state.market.to_data()])
 
 
 func _on_dug(center: Vector3, radius: float) -> void:
@@ -186,7 +200,15 @@ func _apply(event: String, args: Array) -> void:
 		"bag":
 			var me: PlayerState = state.player(GameWorld.LOCAL_PLAYER)
 			me.selected_slot = args[1]
+			me.money = args[2]
+			me.has_used_free_plot = args[3]
 			me.inventory.load_data(args[0])
+		"land":
+			state.land.apply(args[0], args[1])
+		"market":
+			state.market.load_data(args[0])
+		"names":
+			state.names.assign(args[0])
 		"clock":
 			state.minutes = args[0]
 		"player":

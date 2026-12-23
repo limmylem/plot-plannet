@@ -60,8 +60,65 @@ func _first_visit() -> void:
 	_check(not _world.is_solid(spot), "the hole isn't here")
 	await _say("DUG %s" % var_to_str(spot))
 
+	await _visit_plot()
 	await _cheat()
 	await _say("BAG %s" % JSON.stringify(bag.materials))
+
+
+# Trades, walks onto the host's plot next door, and learns what a visitor and a
+# blocked player can and can't do there.
+func _visit_plot() -> void:
+	var home: Vector3 = _world.player.position
+	var refusals: Array[String] = []
+	var note: Callable = func(reason: String) -> void: refusals.append(reason)
+	Net.refused.connect(note)
+	var me: PlayerState = _world.state.player(GameWorld.LOCAL_PLAYER)
+	_check(me.money == 100000, "starts with %d cents" % me.money)
+	var post: Transform3D = _world.gen.posts[0]
+	await _walk_to(post.origin + post.basis * Vector3(0, 0, -7.5))
+	_world.ask("trade_buy", ["claim_flag", 1])
+	await get_tree().create_timer(0.5).timeout
+	_check(me.money == 98000 and _bag().count_of("claim_flag") == 1, "couldn't buy a flag")
+	await _walk_to(home)
+
+	var chunk: Vector2i = _world.state.land.chunks.keys()[0]
+	_check(_world.describe_plot(chunk) == "Tester's plot", "sees %s" % _world.describe_plot(chunk))
+	var start: Vector3 = _world.gen.find_start()
+	var side: Vector2i = chunk - _world.gen.chunk_at(start)
+	var inside: Vector3 = start + Vector3(side.x, 0.0, side.y) * 38.0
+	await _walk_to(inside)
+	refusals.clear()
+	_world.ask("dig", [_on_ground(inside)])
+	_world.ask("claim", [chunk, 0])
+	await get_tree().create_timer(0.5).timeout
+	_check(refusals.has(Host.NOT_ALLOWED), "could dig on the host's plot: %s" % str(refusals))
+	_check(refusals.size() == 2, "could claim the host's plot: %s" % str(refusals))
+
+	# The host now blocks everyone, and this player is pushed back out.
+	await _say("BLOCK me")
+	var is_out: Callable = func() -> bool:
+		return _world.gen.chunk_at(_world.player.position) != chunk
+	_check(await _until(is_out, 20.0), "wasn't pushed off the plot")
+	await get_tree().create_timer(0.5).timeout
+	_world.player.position = _on_ground(inside) + Vector3.UP
+	await get_tree().create_timer(3.0).timeout
+	_check(is_out.call(), "walked back onto the plot")
+	Net.refused.disconnect(note)
+	await _walk_to(home)
+
+
+func _walk_to(target: Vector3) -> void:
+	while Vector2(_world.player.position.x - target.x, _world.player.position.z - target.z).length() > 0.5:
+		var next: Vector3 = _world.player.position.move_toward(
+			Vector3(target.x, _world.player.position.y, target.z), 1.0
+		)
+		_world.player.position = _on_ground(next) + Vector3.UP * 0.6
+		_world.player.velocity = Vector3.ZERO
+		await get_tree().create_timer(0.25).timeout
+
+
+func _on_ground(at: Vector3) -> Vector3:
+	return Vector3(at.x, _world.gen.height_at(at.x, at.z), at.z)
 
 
 # Everything here must be refused and change nothing.
@@ -76,6 +133,10 @@ func _cheat() -> void:
 		["dig", [far]], ["dig", [Vector3(NAN, 0, 0)]], ["dig", []], ["dig", ["here"]],
 		["pick_drop", [1]], ["pick_drop", [999999]], ["chop", [Vector2i(90, 90), 3]],
 		["pick_plant", [Vector2i(1 << 30, 5), 10001]], ["", []],
+		["trade_sell", ["gold", 5]], ["trade_buy", ["gold", 5]], ["trade_buy", ["wood", -20]],
+		["claim", [Vector2i(9, 9), 0]], ["claim_free", [Vector2i(9, 9)]], ["sell_land", [Vector2i(9, 9)]],
+		["buy_land", [Vector2i(9, 9), 0]], ["set_access", [Vector2i(9, 9), "*", 4]],
+		["rent", [Vector2i(9, 9), -5]], ["change_money", [100000]],
 	]
 	var refusals: Array[int] = [0]
 	var count: Callable = func(_reason: String) -> void: refusals[0] += 1
@@ -87,6 +148,8 @@ func _cheat() -> void:
 	Net.refused.disconnect(count)
 	_check(refusals[0] == fakes.size(), "%d of %d fakes refused" % [refusals[0], fakes.size()])
 	_check(_bag().to_data() == before, "a fake changed the bag")
+	var money: int = _world.state.player(GameWorld.LOCAL_PLAYER).money
+	_check(money == 98000, "a fake changed the money")
 
 	# Jump somewhere impossible. The host has to put this player back.
 	var home: Vector3 = _world.player.position
@@ -101,6 +164,8 @@ func _cheat() -> void:
 func _second_visit() -> void:
 	await _say("BAG %s" % JSON.stringify(_bag().materials))
 	_check(_bag().count_of("stone_pick") == 1, "lost the pick")
+	_check(_world.state.player(GameWorld.LOCAL_PLAYER).money == 98000, "lost money")
+	_check(_world.state.land.chunks.size() == 1, "the plot is gone")
 	await _say("AT %s" % var_to_str(_world.player.position))
 	await _say("GROUND %s" % CoopTest.ground_fingerprint(_world))
 

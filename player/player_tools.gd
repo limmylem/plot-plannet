@@ -13,6 +13,7 @@ const SWING_SECONDS: float = 0.28
 var player: Player
 
 var _reach: float
+var _trade_reach: float
 var _use_wait: float = 0.0
 var _pick_wait: float = 0.0
 var _held_id: String = ""
@@ -23,6 +24,8 @@ var _light: OmniLight3D = OmniLight3D.new()
 
 func _ready() -> void:
 	_reach = player.world.state.gathering["reach_m"]
+	# Longer than an arm, so that looking at the trader over the counter works.
+	_trade_reach = player.world.gen.landmarks["trading_post"]["look_within_m"]
 	_model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_model)
 	_light.position = Vector3(0.4, 0.0, -0.6)
@@ -47,9 +50,19 @@ func _physics_process(delta: float) -> void:
 		if Input.is_action_just_pressed("slot_%d" % (i + 1)):
 			player.world.ask("select", [i])
 	if Input.is_action_pressed("use"):
+		if is_holding_flag():
+			player.world.plot_screen.set_open(true)
+			return
 		_report(use(), Input.is_action_just_pressed("use"))
+	if Input.is_action_just_pressed("interact") and is_looking_at_post():
+		player.world.trade_screen.set_open(true)
+		return
 	if Input.is_action_pressed("interact"):
 		_report(pick_up(), Input.is_action_just_pressed("interact"))
+
+
+func is_holding_flag() -> bool:
+	return _held_item() == "claim_flag"
 
 
 ## Digs or chops what the player is looking at. Returns "" if it worked.
@@ -123,6 +136,12 @@ func pick_up_target() -> Dictionary:
 			best_width = width
 			best = {"drop": number, "name": "%s × %d" % [Items.name_of(drop["id"]), drop["count"]]}
 	return best
+
+
+## True if the trader's building is in front of the player and close enough.
+func is_looking_at_post() -> bool:
+	var hit: Dictionary = _ray(player.eye_position(), -global_basis.z, _trade_reach)
+	return not hit.is_empty() and hit["collider"] is TradingPost
 
 
 ## What solid thing the player is looking at, if it's in reach.

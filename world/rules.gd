@@ -4,6 +4,7 @@ extends RefCounted
 ## only the Host changes anything.
 
 var gathering: Dictionary
+var land_prices: LandPrices
 var recipes: Dictionary[String, Dictionary] = {}
 
 var _gen: WorldGen
@@ -12,6 +13,7 @@ var _gen: WorldGen
 func _init(gen: WorldGen, p_gathering: Dictionary) -> void:
 	_gen = gen
 	gathering = p_gathering
+	land_prices = LandPrices.new(gen)
 	for recipe: Dictionary in DataFile.load_dict("res://data/recipes.json")["hands"]:
 		recipes[recipe["id"]] = recipe
 

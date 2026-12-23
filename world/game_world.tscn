@@ -4,6 +4,8 @@
 [ext_resource type="Script" path="res://ui/hud.gd" id="2"]
 [ext_resource type="Script" path="res://ui/inventory_screen.gd" id="3"]
 [ext_resource type="Script" path="res://ui/chat.gd" id="4"]
+[ext_resource type="Script" path="res://ui/trade_screen.gd" id="5"]
+[ext_resource type="Script" path="res://ui/plot_screen.gd" id="6"]
 
 [node name="GameWorld" type="Node3D"]
 script = ExtResource("1")
@@ -43,6 +45,24 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 color = Color(0.03, 0.06, 0.1, 0.55)
 script = ExtResource("3")
+
+[node name="TradeScreen" type="ColorRect" parent="Screen"]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.03, 0.06, 0.1, 0.55)
+script = ExtResource("5")
+
+[node name="PlotScreen" type="ColorRect" parent="Screen"]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.03, 0.06, 0.1, 0.55)
+script = ExtResource("6")
 
 [node name="LoadingScreen" type="ColorRect" parent="Screen"]
 unique_name_in_owner = true

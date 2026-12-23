@@ -63,6 +63,11 @@ open "Plot Planet.app" --args -- --walk-test
 
 Use `--walk-test=1` for a one-minute version.
 
+## Plots and money
+
+Press **P** to see the plot you stand on, take your free one, and set what others may do there. Look
+at the trading post and press **E** to trade. More plots need a claim flag from the trading post.
+
 ## Play with friends
 
 Everyone needs the same version. The host chooses **Friends can join my world: Yes**, then opens a

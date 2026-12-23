@@ -67,6 +67,10 @@ func _physics_process(delta: float) -> void:
 		_swim(delta)
 	else:
 		_walk(delta)
+	var push: Vector3 = world.push_out(position)
+	if push != Vector3.ZERO:
+		velocity.x = push.x
+		velocity.z = push.z
 	move_and_slide()
 	_stay_on_map()
 

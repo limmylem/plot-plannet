@@ -341,7 +341,11 @@ func _move(at: Vector3, yaw: float, pitch: float, is_crouched: bool, correction:
 	var peer: Peer = peers[number]
 	if correction != peer.correction or not is_finite(yaw) or not is_finite(pitch):
 		return
-	if world.is_inside_ground(at) or not peer.move_check.accept(at, _now()):
+	if (
+		world.is_inside_ground(at)
+		or not world.may_step(peer.player_id, peer.move_check.position, at)
+		or not peer.move_check.accept(at, _now())
+	):
 		peer.correction += 1
 		_correct.rpc_id(number, peer.move_check.position, peer.correction)
 		return
@@ -352,6 +356,15 @@ func _move(at: Vector3, yaw: float, pitch: float, is_crouched: bool, correction:
 	player.position = at
 	player.yaw = peer.yaw
 	player.pitch = peer.pitch
+
+
+## Puts a joined player somewhere else, whatever they were doing.
+func put(number: int, at: Vector3) -> void:
+	var peer: Peer = peers[number]
+	peer.move_check.position = at
+	world.state.player(peer.player_id).position = at
+	peer.correction += 1
+	_correct.rpc_id(number, at, peer.correction)
 
 
 @rpc("authority", "call_remote", "reliable")

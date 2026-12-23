@@ -44,3 +44,8 @@ static func stack_size(id: String) -> int:
 ## "axe", "pick", "shovel", or "" for anything that isn't a tool.
 static func tool_kind(id: String) -> String:
 	return items().get(id, {}).get("tool", "")
+
+
+## What one unit of a material normally sells for, in cents.
+static func price_of(id: String) -> float:
+	return float(materials()[id]["price"]) * 100.0

@@ -86,11 +86,13 @@ The owner confirmed that it works on their computer.
 - Hills aren't a biome, so coal appears wherever the land is at least 18 m high.
 - `WorldGen.is_in_vein` and `ground.gdshader` share one formula. Change both together.
 
-## Milestone 3: Co-op — built, needs a check with two real computers
+## Milestone 3: Co-op — done
+
+The owner confirmed that it works.
 
 | Done when | Status |
 | --- | --- |
-| Two copies on one PC can play together, then two PCs | Two copies on one computer pass, tested with `--coop-test`. **Two computers haven't been tried yet** |
+| Two copies on one PC can play together, then two PCs | Two copies on one computer pass, tested with `--coop-test`. The owner confirmed that co-op works; whether that was on one computer or two wasn't noted |
 | A joining player sees every change made before they arrived | Passes. Dug ground, picked plants and dropped items match exactly |
 | A fake request for free items is refused | Passes. All 21 kinds of fake request are refused, and nobody can send messages as the host |
 | A disconnected player keeps their items when they return | Passes, in the same place and also through a save and load |
@@ -134,4 +136,57 @@ The owner confirmed that it works on their computer.
   holds only a second scramble of it.
 - `core/coop_test.gd` and `core/coop_bot.gd` ship with the game, so any build can be checked.
 
-## Next: Milestone 4, Plots and money
+## Milestone 4: Plots and money — built, needs the owner's check
+
+| Done when | Status |
+| --- | --- |
+| Price formula matches hand-worked examples | Passes, 7 examples |
+| Buying and reselling can never make a profit from the bank | Passes. Also 4,000 random purchases, sales and deals between three players |
+| A visitor can't dig, build or take items on someone's plot | Passes for digging, chopping, picking and dropping, also with two copies of the game. Building comes in Milestone 5 and has to use the same check, `Host._is_allowed` |
+| Two players buying the same chunk at once: only one succeeds and only one pays | Passes. The requests were made directly after each other on the host, which is how it handles them |
+
+### What works
+
+- Everyone starts with $1,000 and one free plot: any wild meadow chunk within 12 chunks of the start.
+- P shows the plot you stand on. More chunks need a claim flag, $20 at the trading post.
+- Chunks next to each other become one plot. Glowing lines show the borders: green for yours, orange
+  for others, blue for sale.
+- Sell to the bank for 70%, or offer a chunk to other players.
+- Rent out a plot. The tenant is a Builder there and pays every in-game day, even when away.
+- Blocked, Visitor, Helper, Builder and Co-owner, for everyone or for one player. Blocked players
+  are pushed to the border, and put outside after 12 seconds if something is in the way.
+- Trading posts at the start and across the map. Prices fall 5% per 100 units sold, down to 40%, and
+  recover 10% a day.
+- Worlds from earlier milestones still open. Everyone in them gets $1,000 and a free plot.
+
+### Known limits
+
+- Helper does nothing extra yet, because there are no machines or chests.
+- Selling and renting to others needs the buyer to stand on the plot. The map and phone come later.
+- The bank and loans need a phone, so there is only cash.
+- In a world from an earlier milestone, a trading post can stand over a hole dug before.
+- A sale works per chunk, but renting works for the whole plot.
+- The Windows and Mac builds were exported but not run.
+
+### How to test it yourself
+
+1. Open a world, walk to a meadow you like, press P and take your free plot.
+2. Gather some wood and sell it at the trading post beside the start. Buy a claim flag.
+3. Hold the flag on the chunk next to your plot, click, and buy it. The line between them goes away.
+4. Sell a chunk to the bank and check that you get 70% back.
+5. With a friend: let them try to dig on your plot, then make them Builder, then Blocked.
+
+### Decisions
+
+- Money is counted in whole cents, so rounding never makes or loses any.
+- Not in the plan, so chosen here: sand pays $0.20; biome prices are swamp 0.8, desert and snow 0.9,
+  meadow and forest 1.0, jungle 1.1, mountains 1.2, coast 1.5; the trader sells wood, stone, fibre,
+  clay, sand and claim flags. All of it is in `data/economy.json` and `data/materials.json`.
+- Richness is 1.0 at $7,400 of ore, which a typical meadow has, so an average meadow costs about $400.
+- When players sell a chunk to each other, the bank later pays 70% of the lower of what the owner
+  paid and what the bank first got. Otherwise friends could make money out of nothing.
+- When plots with different permissions merge, the stricter ones win.
+- An owner who sends a tenant away pays back that day's rent.
+- Nobody can dig within 11 m of a trading post.
+
+## Next: Milestone 5, Free building

@@ -26,6 +26,14 @@
         {"shape": "box", "size": [0.08, 0.06, 0.08], "at": [0, 0.29, 0], "color": "#A9C46C"}
       ]
     },
+    "claim_flag": {
+      "name": "Claim flag", "stack": 20,
+      "model": [
+        {"shape": "cylinder", "size": [0.04, 0.9, 0.04], "at": [0, 0, 0], "color": "#E9E2D0"},
+        {"shape": "box", "size": [0.02, 0.24, 0.36], "at": [0, 0.3, -0.2], "color": "#F2C94C"},
+        {"shape": "ball", "size": [0.08, 0.08, 0.08], "at": [0, 0.47, 0], "color": "#D9773D"}
+      ]
+    },
     "torch": {
       "name": "Torch", "stack": 20, "light": {"energy": 2.2, "range_m": 14, "color": "#FFB866"},
       "model": [

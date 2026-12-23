@@ -1,18 +1,18 @@
 {
   "format": 1,
   "materials": {
-    "wood": {"name": "Wood", "tier": 0, "color": "#A8794B"},
-    "stone": {"name": "Stone", "tier": 0, "color": "#8A8782"},
-    "fibre": {"name": "Fibre", "tier": 0, "color": "#A9C46C"},
-    "clay": {"name": "Clay", "tier": 0, "color": "#B07A5E"},
-    "sand": {"name": "Sand", "tier": 0, "color": "#E0CB8C"},
-    "copper": {"name": "Copper ore", "tier": 1, "color": "#D9773D"},
-    "coal": {"name": "Coal", "tier": 1, "color": "#2B2A2E"},
-    "iron": {"name": "Iron ore", "tier": 1, "color": "#B5564A"},
-    "aluminium": {"name": "Aluminium ore", "tier": 2, "color": "#C9D3DC"},
-    "lithium": {"name": "Lithium ore", "tier": 2, "color": "#E6A9D0"},
-    "gold": {"name": "Gold ore", "tier": 2, "color": "#F4C430"},
-    "titanium": {"name": "Titanium ore", "tier": 3, "color": "#5E7FA3"},
-    "uranium": {"name": "Uranium ore", "tier": 3, "color": "#7BE04B"}
+    "wood": {"name": "Wood", "tier": 0, "price": 0.2, "color": "#A8794B"},
+    "stone": {"name": "Stone", "tier": 0, "price": 0.2, "color": "#8A8782"},
+    "fibre": {"name": "Fibre", "tier": 0, "price": 0.2, "color": "#A9C46C"},
+    "clay": {"name": "Clay", "tier": 0, "price": 0.3, "color": "#B07A5E"},
+    "sand": {"name": "Sand", "tier": 0, "price": 0.2, "color": "#E0CB8C"},
+    "copper": {"name": "Copper ore", "tier": 1, "price": 1, "color": "#D9773D"},
+    "coal": {"name": "Coal", "tier": 1, "price": 0.5, "color": "#2B2A2E"},
+    "iron": {"name": "Iron ore", "tier": 1, "price": 1.5, "color": "#B5564A"},
+    "aluminium": {"name": "Aluminium ore", "tier": 2, "price": 3, "color": "#C9D3DC"},
+    "lithium": {"name": "Lithium ore", "tier": 2, "price": 6, "color": "#E6A9D0"},
+    "gold": {"name": "Gold ore", "tier": 2, "price": 15, "color": "#F4C430"},
+    "titanium": {"name": "Titanium ore", "tier": 3, "price": 20, "color": "#5E7FA3"},
+    "uranium": {"name": "Uranium ore", "tier": 3, "price": 40, "color": "#7BE04B"}
   }
 }

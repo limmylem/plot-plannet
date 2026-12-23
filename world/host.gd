@@ -13,6 +13,12 @@ const TOO_FAST: String = "Too fast"
 const NOT_POSSIBLE: String = "That isn't possible"
 const BACKPACK_FULL: String = "Your backpack is full"
 const NOT_ALLOWED: String = "You can't do that on this land"
+const NO_MONEY: String = "You don't have enough money"
+const PRICE_CHANGED: String = "The price has changed. Have another look"
+const NOT_YOURS: String = "This isn't your plot"
+const RENTED_OUT: String = "This is rented out. End the rent first"
+const TRADERS_LAND: String = "This is the trader's land"
+const NO_DROPPING: String = "You couldn't pick it up again on this land"
 const NEEDS_DIGGER: String = "You need a pick or a shovel in your hand"
 ## Every request a player can make, with the kinds of value it takes. Anything
 ## else is refused before it gets near the world.
@@ -27,6 +33,17 @@ const REQUESTS: Dictionary[String, Array] = {
 	"select": [TYPE_INT],
 	"craft": [TYPE_STRING],
 	"chat": [TYPE_STRING],
+	"claim_free": [TYPE_VECTOR2I],
+	"claim": [TYPE_VECTOR2I, TYPE_INT],
+	"sell_land": [TYPE_VECTOR2I],
+	"list_land": [TYPE_VECTOR2I, TYPE_INT],
+	"buy_land": [TYPE_VECTOR2I, TYPE_INT],
+	"offer_rent": [TYPE_VECTOR2I, TYPE_INT],
+	"rent": [TYPE_VECTOR2I, TYPE_INT],
+	"end_rent": [TYPE_VECTOR2I],
+	"set_access": [TYPE_VECTOR2I, TYPE_STRING, TYPE_INT],
+	"trade_sell": [TYPE_STRING, TYPE_INT],
+	"trade_buy": [TYPE_STRING, TYPE_INT],
 }
 
 var _world: GameWorld
@@ -37,6 +54,9 @@ var _net: Dictionary
 var _ready_at: Dictionary[String, int] = {}
 ## How many requests each player has left, and when that was worked out.
 var _budgets: Dictionary[String, Vector2] = {}
+## Since when each blocked player has been on land they may not enter, in seconds.
+var _blocked_since: Dictionary[String, float] = {}
+var _patience: float
 
 
 func _init(world: GameWorld) -> void:
@@ -44,6 +64,7 @@ func _init(world: GameWorld) -> void:
 	_state = world.state
 	_rules = _state.gathering
 	_net = DataFile.load_dict(Session.DATA_PATH)
+	_patience = DataFile.load_dict(Market.DATA_PATH)["blocked_patience_s"]
 
 
 ## The only way in. Takes a request from any player, including the host's own.
@@ -68,9 +89,13 @@ func request_dig(player_id: String, center: Vector3) -> String:
 	var kind: String = Items.tool_kind(player.held_item())
 	if not _world.rules.can_dig_with(kind):
 		return NEEDS_DIGGER
-	if not _is_allowed(player_id, center):
-		return NOT_ALLOWED
 	var radius: float = _rules["dig_radius_m"]
+	if _world.gen.is_near_post(center.x, center.z):
+		return TRADERS_LAND
+	# A scoop over a border needs permission on both sides.
+	for corner: Vector3 in [Vector3(1, 0, 1), Vector3(1, 0, -1), Vector3(-1, 0, 1), Vector3(-1, 0, -1)]:
+		if not _is_allowed(player_id, center + corner * (radius + 1.0)):
+			return NOT_ALLOWED
 	if center.y - radius <= _world.gen.bedrock + 1.0:
 		return "Bedrock can't be dug"
 	if not _world.is_ground_editable(center, radius + 4.0):
@@ -185,18 +210,24 @@ func request_pick_drop(player_id: String, number: int) -> String:
 func request_drop_material(player_id: String, id: String, count: int) -> String:
 	if not Items.is_material(id):
 		return NOT_POSSIBLE
+	var at: Vector3 = _world.drop_point(player_id)
+	if not _is_allowed(player_id, at):
+		return NO_DROPPING
 	if not _state.player(player_id).inventory.remove(id, count):
 		return NOT_POSSIBLE
-	_state.add_drop(id, count, _world.drop_point(player_id))
+	_state.add_drop(id, count, at)
 	return ""
 
 
 ## Drops everything in one slot in front of the player.
 func request_drop_slot(player_id: String, slot: int) -> String:
+	var at: Vector3 = _world.drop_point(player_id)
+	if not _is_allowed(player_id, at):
+		return NO_DROPPING
 	var taken: Dictionary = _state.player(player_id).inventory.take_slot(slot)
 	if taken.is_empty():
 		return NOT_POSSIBLE
-	_state.add_drop(taken["id"], taken["count"], _world.drop_point(player_id))
+	_state.add_drop(taken["id"], taken["count"], at)
 	return ""
 
 
@@ -293,10 +324,273 @@ func request_chat(player_id: String, text: String) -> String:
 	return ""
 
 
-# Nobody owns land yet, so everyone may do everything everywhere. Milestone 4
-# fills this in with plots and permissions.
-func _is_allowed(_player_id: String, _position: Vector3) -> bool:
-	return true
+## Takes a player's one free plot: a wild meadow chunk near the start.
+func request_claim_free(player_id: String, chunk: Vector2i) -> String:
+	var problem: String = _why_not_claim(player_id, chunk)
+	if not problem.is_empty():
+		return problem
+	var player: PlayerState = _state.player(player_id)
+	if player.has_used_free_plot:
+		return "You already had your free plot"
+	problem = _world.rules.land_prices.why_not_free(chunk)
+	if not problem.is_empty():
+		return problem
+	player.has_used_free_plot = true
+	_state.land.take(chunk, player_id, 0, 0, true)
+	player.inventory.changed.emit()
+	_announce(player_id, "claimed a plot")
+	return ""
+
+
+## Buys a wild chunk from the bank with a claim flag. "price" is what the player
+## was shown, so nobody pays more than they agreed to.
+func request_claim(player_id: String, chunk: Vector2i, price: int) -> String:
+	var problem: String = _why_not_claim(player_id, chunk)
+	if not problem.is_empty():
+		return problem
+	var player: PlayerState = _state.player(player_id)
+	if player.inventory.count_of("claim_flag") < 1:
+		return "You need a claim flag from the trading post"
+	if price != _world.rules.land_prices.price(chunk, _state.land.paid_chunks(player_id)):
+		return PRICE_CHANGED
+	if player.money < price:
+		return NO_MONEY
+	_world.save_before_purchase()
+	player.change_money(-price)
+	player.inventory.remove("claim_flag", 1)
+	_state.land.take(chunk, player_id, price, price, false)
+	_announce(player_id, "bought a plot")
+	return ""
+
+
+## Sells a chunk back to the bank. It becomes wild land again.
+func request_sell_land(player_id: String, chunk: Vector2i) -> String:
+	if not _is_owner_here(player_id, chunk):
+		return NOT_YOURS
+	if not _state.land.chunks[chunk]["tenant"].is_empty():
+		return RENTED_OUT
+	_state.land.end_rent(chunk)
+	var refund: int = _world.rules.land_prices.refund(_state.land.chunks[chunk])
+	_state.land.release(chunk)
+	_state.player(player_id).change_money(refund)
+	return ""
+
+
+## Offers a chunk to other players, or stops offering it.
+func request_list_land(player_id: String, chunk: Vector2i, price: int) -> String:
+	if not _is_owner_here(player_id, chunk):
+		return NOT_YOURS
+	if price < Land.NOT_FOR_SALE or price > _world.rules.land_prices.highest_price():
+		return "That price isn't possible"
+	if not _state.land.chunks[chunk]["tenant"].is_empty():
+		return RENTED_OUT
+	_state.land.set_asking(chunk, price)
+	return ""
+
+
+## Buys a chunk that another player offers.
+func request_buy_land(player_id: String, chunk: Vector2i, price: int) -> String:
+	if not _is_standing_in(player_id, chunk):
+		return TOO_FAR
+	var seller: String = _state.land.owner_of(chunk)
+	if seller.is_empty() or seller == player_id:
+		return NOT_POSSIBLE
+	var entry: Dictionary = _state.land.chunks[chunk]
+	if entry["asking"] < 0:
+		return "This plot isn't for sale"
+	if price != entry["asking"]:
+		return PRICE_CHANGED
+	if _state.player(player_id).money < price:
+		return NO_MONEY
+	if not entry["tenant"].is_empty():
+		return RENTED_OUT
+	_world.save_before_purchase()
+	_state.land.end_rent(chunk)
+	_state.player(player_id).change_money(-price)
+	_state.player(seller).change_money(price)
+	_state.land.take(chunk, player_id, price, entry["bank_paid"], false)
+	_announce(player_id, "bought a plot from %s" % _state.player(seller).name)
+	return ""
+
+
+## Offers a whole plot for rent, or takes the offer back.
+func request_offer_rent(player_id: String, chunk: Vector2i, price: int) -> String:
+	if not _is_owner_here(player_id, chunk):
+		return NOT_YOURS
+	if price == 0 or price < Land.NOT_FOR_SALE or price > _world.rules.land_prices.highest_price():
+		return "That price isn't possible"
+	if not _state.land.chunks[chunk]["tenant"].is_empty():
+		return RENTED_OUT
+	_state.land.end_rent(chunk)
+	if price > 0:
+		_state.land.offer_rent(chunk, price)
+	return ""
+
+
+## Rents a plot. The first day is paid right away.
+func request_rent(player_id: String, chunk: Vector2i, price: int) -> String:
+	if not _is_standing_in(player_id, chunk):
+		return TOO_FAR
+	var landlord: String = _state.land.owner_of(chunk)
+	if landlord.is_empty() or landlord == player_id:
+		return NOT_POSSIBLE
+	var entry: Dictionary = _state.land.chunks[chunk]
+	if entry["rental"] == 0 or not entry["tenant"].is_empty():
+		return "This plot isn't for rent"
+	if price != entry["rent"]:
+		return PRICE_CHANGED
+	if not _state.player(player_id).change_money(-price):
+		return NO_MONEY
+	_state.player(landlord).change_money(price)
+	_state.land.start_rent(chunk, player_id, _state.minutes + _state.day_minutes)
+	_announce(player_id, "rented a plot from %s" % _state.player(landlord).name)
+	return ""
+
+
+## Ends a rental. The tenant may stop at any time. An owner who sends a tenant
+## away pays back the day that was already paid for.
+func request_end_rent(player_id: String, chunk: Vector2i) -> String:
+	if not _is_standing_in(player_id, chunk) or not _state.land.chunks.has(chunk):
+		return NOT_YOURS
+	var entry: Dictionary = _state.land.chunks[chunk]
+	var tenant: String = entry["tenant"]
+	if tenant.is_empty():
+		return NOT_POSSIBLE
+	if player_id == entry["owner"]:
+		if not _state.player(player_id).change_money(-entry["rent"]):
+			return "You can't afford to pay back today's rent"
+		_state.player(tenant).change_money(entry["rent"])
+	elif player_id != tenant:
+		return NOT_YOURS
+	_state.land.end_rent(chunk)
+	_world.chat_said.emit("", "%s no longer rents a plot" % _state.player(tenant).name)
+	return ""
+
+
+## Moves the rent of every in-game day that passed, also for players who are
+## away. Whoever can't pay loses the rental.
+func collect_rents() -> void:
+	for chunk: Vector2i in _state.land.rents_due(_state.minutes):
+		var entry: Dictionary = _state.land.chunks[chunk]
+		var tenant: PlayerState = _state.player(entry["tenant"])
+		if tenant.change_money(-entry["rent"]):
+			_state.player(entry["owner"]).change_money(entry["rent"])
+			_state.land.start_rent(chunk, entry["tenant"], entry["rent_due"] + _state.day_minutes)
+		else:
+			_state.land.end_rent(chunk)
+			_world.chat_said.emit("", "%s couldn't pay the rent any more" % tenant.name)
+
+
+## Where a player who has been stuck on a plot they're blocked from should be put,
+## or Vector3.INF if they aren't stuck. Being pushed isn't always enough, because
+## there can be a hill or a wall in the way.
+func way_out_when_stuck(player_id: String, now: float) -> Vector3:
+	var at: Vector3 = _state.player(player_id).position
+	if player_id == GameWorld.LOCAL_PLAYER:
+		at = _world.player.position
+	var way: Vector3 = _state.land.way_out(player_id, at, _world.gen.chunk_size)
+	if way.length() < 0.1:
+		_blocked_since.erase(player_id)
+		return Vector3.INF
+	if not _blocked_since.has(player_id):
+		_blocked_since[player_id] = now
+	if now - _blocked_since[player_id] < _patience:
+		return Vector3.INF
+	_blocked_since.erase(player_id)
+	var goal: Vector3 = at + way
+	goal.y = maxf(_world.gen.height_at(goal.x, goal.z), _world.gen.sea_level) + 1.0
+	return goal
+
+
+## Sets what someone, or everyone, may do on a plot. A co-owner may do this too,
+## but can't sell the plot or lock out its owner.
+func request_set_access(player_id: String, chunk: Vector2i, person: String, level: int) -> String:
+	if not _is_standing_in(player_id, chunk):
+		return TOO_FAR
+	if not _state.land.chunks.has(chunk):
+		return NOT_YOURS
+	if _state.land.level_of(player_id, chunk) < Land.Level.CO_OWNER:
+		return NOT_YOURS
+	if person == _state.land.owner_of(chunk) or person == player_id:
+		return NOT_POSSIBLE
+	if person != Land.EVERYONE and not _state.players.has(person):
+		return NOT_POSSIBLE
+	if level < -1 or level > Land.Level.CO_OWNER:
+		return NOT_POSSIBLE
+	_state.land.set_access(chunk, person, level)
+	return ""
+
+
+## Sells materials to the trader.
+func request_trade_sell(player_id: String, id: String, count: int) -> String:
+	if not _is_at_post(player_id):
+		return TOO_FAR
+	var player: PlayerState = _state.player(player_id)
+	if not Items.is_material(id) or count <= 0 or player.inventory.count_of(id) < count:
+		return NOT_POSSIBLE
+	_state.market.pass_time(_state.minutes)
+	var offer: int = _state.market.offer(id, count)
+	if offer <= 0:
+		return "That's too little to sell"
+	player.inventory.remove(id, count)
+	player.change_money(offer)
+	_state.market.add_sale(id, count)
+	return ""
+
+
+## Buys something from the trader.
+func request_trade_buy(player_id: String, id: String, count: int) -> String:
+	if not _is_at_post(player_id):
+		return TOO_FAR
+	if not Items.exists(id) or count <= 0 or count > _state.market.largest_trade():
+		return NOT_POSSIBLE
+	var price: int = _state.market.asking(id, count)
+	if price < 0:
+		return NOT_POSSIBLE
+	var player: PlayerState = _state.player(player_id)
+	if player.money < price:
+		return NO_MONEY
+	if not player.inventory.add(id, count):
+		return BACKPACK_FULL
+	player.change_money(-price)
+	return ""
+
+
+func _why_not_claim(player_id: String, chunk: Vector2i) -> String:
+	if not _is_standing_in(player_id, chunk):
+		return TOO_FAR
+	if _world.gen.is_landmark(chunk):
+		return TRADERS_LAND
+	if _state.land.chunks.has(chunk):
+		return "Someone already owns this plot"
+	return ""
+
+
+func _is_standing_in(player_id: String, chunk: Vector2i) -> bool:
+	return _world.gen.chunk_at(_world.eye_of(player_id)) == chunk
+
+
+func _is_owner_here(player_id: String, chunk: Vector2i) -> bool:
+	return _is_standing_in(player_id, chunk) and _state.land.owner_of(chunk) == player_id
+
+
+func _is_at_post(player_id: String) -> bool:
+	var eye: Vector3 = _world.eye_of(player_id)
+	var reach: float = _world.gen.landmarks["trading_post"]["trade_within_m"]
+	for post: Transform3D in _world.gen.posts:
+		if post.origin.distance_to(eye) <= reach:
+			return true
+	return false
+
+
+func _announce(player_id: String, what: String) -> void:
+	_world.chat_said.emit("", "%s %s" % [_state.player(player_id).name, what])
+
+
+# Digging, taking and later building need the Builder level on someone's plot.
+# Wild land is open to everyone.
+func _is_allowed(player_id: String, position: Vector3) -> bool:
+	return _state.land.level_of(player_id, _world.gen.chunk_at(position)) >= Land.Level.BUILDER
 
 
 func _is_chunk_near(player_id: String, chunk: Vector2i) -> bool:

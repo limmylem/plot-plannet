@@ -8,6 +8,7 @@ const PLANET_PATH: String = "res://data/planet_verda.json"
 const TREES_PATH: String = "res://data/trees_verda.json"
 const LOOSE_PATH: String = "res://data/loose_verda.json"
 const ORES_PATH: String = "res://data/ores_verda.json"
+const LANDMARKS_PATH: String = "res://data/landmarks.json"
 ## Loose things are numbered from here, so they never share a number with a tree.
 const FIRST_LOOSE_ID: int = 10000
 
@@ -46,6 +47,9 @@ var planet: Dictionary
 var trees: Dictionary
 var loose: Dictionary
 var ores: Dictionary
+var landmarks: Dictionary
+## Where the trading posts stand, with the one at the start first.
+var posts: Array[Transform3D] = []
 var noise: Dictionary[String, ZN_FastNoiseLite] = {}
 var biomes: Array = []
 var size: int
@@ -54,6 +58,9 @@ var chunk_size: int
 var sea_level: float
 var bedrock: float
 
+var _start: Vector3
+## The chunks with a trading post, and where it stands.
+var _post_chunks: Dictionary[Vector2i, Vector3] = {}
 var _continent: ZN_FastNoiseLite
 var _hills: ZN_FastNoiseLite
 var _mountain_area: ZN_FastNoiseLite
@@ -86,6 +93,7 @@ func _init(p_seed: int) -> void:
 	trees = DataFile.load_dict(TREES_PATH)
 	loose = DataFile.load_dict(LOOSE_PATH)
 	ores = DataFile.load_dict(ORES_PATH)
+	landmarks = DataFile.load_dict(LANDMARKS_PATH)
 	size = planet["size_m"]
 	half_size = size / 2.0
 	chunk_size = planet["chunk_m"]
@@ -125,6 +133,8 @@ func _init(p_seed: int) -> void:
 			biome.get("min_temperature", -INF), biome.get("max_temperature", INF),
 			biome.get("min_rainfall", -INF), biome.get("max_rainfall", INF),
 		]))
+	_start = _look_for_start()
+	_place_posts()
 
 
 ## Height of the ground before any digging. TerrainGraph repeats this formula
@@ -225,6 +235,8 @@ func _add_plants(
 		var ground: float = height_at(x, z)
 		if ground < sea_level + 0.5 or _slope_at(x, z, ground) > trees["max_slope"]:
 			continue
+		if is_near_post(x, z):
+			continue
 		if cave_distance(Vector3(x, ground - 1.0, z), ground) < 2.0:
 			continue
 		var plant: Plant = Plant.new()
@@ -283,6 +295,88 @@ func is_in_vein(position: Vector3, vein: Vein) -> bool:
 
 ## Middle of the nearest flat start-biome chunk to the centre of the map.
 func find_start() -> Vector3:
+	return _start
+
+
+## True if this chunk belongs to the trader and can't be bought.
+func is_landmark(chunk: Vector2i) -> bool:
+	return _post_chunks.has(chunk)
+
+
+## True this close to a trading post, where nobody may dig and nothing grows.
+func is_near_post(x: float, z: float) -> bool:
+	var near: Vector2i = Vector2i(floori(x / chunk_size), floori(z / chunk_size))
+	for side: Vector2i in [
+		Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN,
+		Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1),
+	]:
+		if _post_chunks.has(near + side):
+			var post: Vector3 = _post_chunks[near + side]
+			if Vector2(post.x - x, post.z - z).length() < landmarks["trading_post"]["protected_m"]:
+				return true
+	return false
+
+
+# One post by the start, and one in each big square of the map where the land is
+# flat and dry enough.
+func _place_posts() -> void:
+	var settings: Dictionary = landmarks["trading_post"]
+	var home: Vector2i = chunk_at(_start)
+	var best: Vector3 = Vector3.INF
+	var least: float = INF
+	for i: int in 16:
+		var way: Vector3 = Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 16.0)
+		var at: Vector3 = _start + way * float(settings["distance_from_start_m"])
+		var change: float = _height_change(at)
+		if change < least:
+			least = change
+			best = at
+	_add_post(best, _start)
+
+	var spread: int = settings["spread_chunks"]
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = hash([world_seed, "posts"])
+	var last: int = floori(half_size / chunk_size)
+	for x: int in range(-last, last, spread):
+		for z: int in range(-last, last, spread):
+			for attempt: int in 12:
+				var chunk: Vector2i = Vector2i(
+					x + rng.randi_range(0, spread - 1), z + rng.randi_range(0, spread - 1)
+				)
+				var offset: Vector2i = (chunk - home).abs()
+				if maxi(offset.x, offset.y) <= int(settings["keep_away_from_start_chunks"]):
+					continue
+				var at: Vector3 = Vector3(chunk.x + 0.5, 0.0, chunk.y + 0.5) * chunk_size
+				if not is_inside(at.x, at.z) or height_at(at.x, at.z) < sea_level + 2.0:
+					continue
+				if _height_change(at) > settings["largest_height_change_m"]:
+					continue
+				_add_post(at, at + Vector3.FORWARD.rotated(Vector3.UP, rng.randf() * TAU))
+				break
+
+
+func _add_post(at: Vector3, facing: Vector3) -> void:
+	at.y = height_at(at.x, at.z)
+	var way: Vector3 = Vector3(facing.x - at.x, 0.0, facing.z - at.z).normalized()
+	posts.append(Transform3D(Basis.looking_at(way), at))
+	_post_chunks[chunk_at(at)] = at
+
+
+# How uneven the ground is where a post would stand. Caves count as very uneven.
+func _height_change(at: Vector3) -> float:
+	var low: float = INF
+	var high: float = -INF
+	for x: int in range(-1, 2):
+		for z: int in range(-1, 2):
+			var height: float = height_at(at.x + x * 5.0, at.z + z * 5.0)
+			low = minf(low, height)
+			high = maxf(high, height)
+			if cave_distance(Vector3(at.x + x * 5.0, height - 2.0, at.z + z * 5.0), height) < 3.0:
+				return 100.0
+	return high - low
+
+
+func _look_for_start() -> Vector3:
 	var start: Dictionary = planet["start"]
 	var radius: int = start["search_radius_chunks"]
 	for ring: int in radius + 1:

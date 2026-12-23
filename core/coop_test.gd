@@ -11,6 +11,7 @@ var _said: Dictionary[String, String] = {}
 var _failures: PackedStringArray = []
 var _checks: int = 0
 var _bot: int = -1
+var _plot: Vector2i
 
 
 func _ready() -> void:
@@ -25,6 +26,7 @@ func _ready() -> void:
 		await _world.loaded
 	_world.chat_said.connect(_hear)
 	await _change_the_world()
+	_claim_next_door()
 
 	var ground: String = ground_fingerprint(_world)
 	var plants: String = plants_fingerprint(_world)
@@ -39,6 +41,8 @@ func _ready() -> void:
 	var kept: String = JSON.stringify(bag.materials)
 	_check(_said.get("BAG", "") == kept, "both agree on the bag")
 	_check(bag.count_of("gold") == 0, "no free gold")
+	_check(_other_player().money == 98000, "both agree on the money")
+	_check(_world.state.land.owner_of(_plot) == GameWorld.LOCAL_PLAYER, "the plot is still the host's")
 	_check(await _until(func() -> bool: return Net.peers.is_empty()), "the host notices them leave")
 
 	# Changes made while they are away, and a save and load in between.
@@ -93,6 +97,19 @@ func _change_the_world() -> void:
 	await get_tree().create_timer(1.5).timeout
 
 
+# Takes the plot beside the start, for the other player to visit.
+func _claim_next_door() -> void:
+	_world.state.player(GameWorld.LOCAL_PLAYER).name = "Tester"
+	_world.state.names[GameWorld.LOCAL_PLAYER] = "Tester"
+	for side: Vector2i in Land.SIDES:
+		_plot = _world.gen.chunk_at(_world.gen.find_start()) + side
+		var middle: Vector3 = _world.gen.find_start() + Vector3(side.x, 0.0, side.y) * 38.0
+		var is_dry: bool = _world.gen.height_at(middle.x, middle.z) > _world.gen.sea_level + 1.0
+		if is_dry and _world.rules.land_prices.why_not_free(_plot).is_empty():
+			break
+	_world.state.land.take(_plot, GameWorld.LOCAL_PLAYER, 0, 0, true)
+
+
 func _dig(offset: Vector3) -> void:
 	_world.remove_scoop(_world.gen.find_start() + offset, 0.75)
 
@@ -119,6 +136,8 @@ func _other_player() -> PlayerState:
 func _hear(speaker: String, text: String) -> void:
 	if speaker == "Bot":
 		_said[text.get_slice(" ", 0)] = text.substr(text.find(" ") + 1)
+		if text == "BLOCK me":
+			_world.state.land.set_access(_plot, Land.EVERYONE, Land.Level.BLOCKED)
 
 
 func _check(is_right: bool, what: String) -> void:

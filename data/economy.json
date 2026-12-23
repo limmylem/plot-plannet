@@ -1,0 +1,31 @@
+{
+  "format": 1,
+  "start_money": 1000,
+  "land": {
+    "base_price": 400,
+    "growth_per_chunk": 1.12,
+    "biome": {
+      "swamp": 0.8, "desert": 0.9, "snow": 0.9, "meadow": 1.0, "forest": 1.0, "jungle": 1.1,
+      "mountains": 1.2, "coast": 1.5
+    },
+    "richness_min": 0.8,
+    "richness_max": 2.0,
+    "average_ore_value": 7400,
+    "refund": 0.7,
+    "free_biome": "meadow",
+    "free_within_chunks": 12,
+    "highest_price": 10000000
+  },
+  "traders": {
+    "sell_markup": 3,
+    "drop_per_100_units": 0.05,
+    "lowest": 0.4,
+    "recovery_per_day": 0.1,
+    "sells_materials": ["wood", "stone", "fibre", "clay", "sand"],
+    "sells_items": {"claim_flag": 20},
+    "largest_trade": 10000
+  },
+  "blocked_push_speed": 4,
+  "blocked_slack_m": 2.5,
+  "blocked_patience_s": 12
+}

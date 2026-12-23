@@ -4,6 +4,7 @@ extends Control
 ## and short messages.
 
 const REFRESH_SECONDS: float = 0.1
+const SHOW_SECONDS: float = 5.0
 
 var icons: ItemIcons = ItemIcons.new()
 
@@ -13,6 +14,12 @@ var _hint: Label = Label.new()
 var _message: Label = Label.new()
 var _progress: ProgressBar = ProgressBar.new()
 var _message_seconds: float = 0.0
+var _money: Label = Label.new()
+var _place_name: Label = Label.new()
+var _money_seconds: float = 0.0
+var _place_seconds: float = 0.0
+var _last_money: int = -1
+var _last_place: String = ""
 var _since_refresh: float = 0.0
 
 
@@ -29,7 +36,9 @@ func _ready() -> void:
 	_progress.max_value = 1.0
 	_progress.step = 0.01
 	_progress.hide()
-	for label: Label in [_hint, _message]:
+	_place(_money, Vector2(1.0, 0.0), Vector2(500, 50), Vector2(-280, 50))
+	_place(_place_name, Vector2(0.5, 0.0), Vector2(900, 50), Vector2(0, 50))
+	for label: Label in [_hint, _message, _money, _place_name]:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.add_theme_font_size_override("font_size", 26)
 		label.add_theme_constant_override("outline_size", 8)
@@ -53,6 +62,29 @@ func setup(world: GameWorld) -> void:
 	show()
 
 
+# Money shows for a few seconds when it changes.
+func _show_money() -> void:
+	var money: int = _world.state.player(GameWorld.LOCAL_PLAYER).money
+	if money == _last_money:
+		return
+	var change: int = money - _last_money
+	_money.text = Money.text(money)
+	if _last_money >= 0:
+		_money.text += "  (%s%s)" % ["+" if change > 0 else "", Money.text(change)]
+	_money.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_last_money = money
+	_money_seconds = SHOW_SECONDS
+
+
+func _show_place() -> void:
+	var chunk: Vector2i = _world.gen.chunk_at(_world.player.position)
+	var place: String = _world.describe_plot(chunk)
+	if place != _last_place:
+		_last_place = place
+		_place_name.text = place
+		_place_seconds = SHOW_SECONDS
+
+
 func show_message(text: String, seconds: float = 2.5) -> void:
 	_message.text = text
 	_message_seconds = seconds
@@ -61,10 +93,16 @@ func show_message(text: String, seconds: float = 2.5) -> void:
 func _process(delta: float) -> void:
 	_message_seconds -= delta
 	_message.visible = _message_seconds > 0.0
+	_money_seconds -= delta
+	_money.visible = _money_seconds > 0.0
+	_place_seconds -= delta
+	_place_name.visible = _place_seconds > 0.0
 	_since_refresh += delta
 	if _world != null and _world.is_loaded and _since_refresh >= REFRESH_SECONDS:
 		_since_refresh = 0.0
 		_show_target()
+		_show_money()
+		_show_place()
 
 
 func _show_target() -> void:
@@ -74,6 +112,12 @@ func _show_target() -> void:
 	var target: Dictionary = tools.pick_up_target()
 	if not target.is_empty():
 		_hint.text = "E: Pick up %s" % target["name"]
+		return
+	if tools.is_holding_flag():
+		_hint.text = "Left mouse: Look at this plot"
+		return
+	if tools.is_looking_at_post():
+		_hint.text = "E: Trade"
 		return
 	var hit: Dictionary = tools.look_hit()
 	if hit.is_empty():

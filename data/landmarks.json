@@ -1,0 +1,39 @@
+{
+  "format": 1,
+  "trading_post": {
+    "spread_chunks": 25,
+    "keep_away_from_start_chunks": 5,
+    "distance_from_start_m": 17,
+    "largest_height_change_m": 2.5,
+    "protected_m": 11,
+    "look_within_m": 7,
+    "trade_within_m": 13,
+    "sign_at": [0, 3.75, -4.45],
+    "model": [
+      {"shape": "box", "size": [9, 4, 7], "at": [0, -1.75, 0], "color": "#8A6340"},
+      {"shape": "box", "size": [9, 3, 0.3], "at": [0, 1.75, 3.35], "color": "#C98F5A"},
+      {"shape": "box", "size": [0.3, 3, 6.5], "at": [-4.35, 1.75, 0.2], "color": "#B97F4C"},
+      {"shape": "box", "size": [0.3, 3, 6.5], "at": [4.35, 1.75, 0.2], "color": "#B97F4C"},
+      {"shape": "box", "size": [6, 1.1, 0.8], "at": [0, 0.8, 0.2], "color": "#6E4B2E"},
+      {"shape": "box", "size": [6.3, 0.12, 1.1], "at": [0, 1.4, 0.2], "color": "#E9D8B0"},
+      {"shape": "box", "size": [10, 0.25, 4.6], "at": [0, 4.1, -2.0], "tilt": [-20, 0, 0], "color": "#D9573B"},
+      {"shape": "box", "size": [10, 0.25, 4.6], "at": [0, 4.1, 2.0], "tilt": [20, 0, 0], "color": "#C24A30"},
+      {"shape": "cylinder", "size": [0.25, 3.3, 0.25], "at": [-4.2, 1.6, -3.2], "color": "#6E4B2E"},
+      {"shape": "cylinder", "size": [0.25, 3.3, 0.25], "at": [4.2, 1.6, -3.2], "color": "#6E4B2E"},
+      {"shape": "box", "size": [3.6, 0.9, 0.12], "at": [0, 3.75, -4.35], "color": "#1D3557"},
+      {"shape": "box", "size": [3, 0.3, 1.2], "at": [0, -0.1, -4.0], "color": "#A9825A"},
+      {"shape": "box", "size": [3, 0.3, 1.2], "at": [0, -0.4, -5.0], "color": "#A9825A"},
+      {"shape": "box", "size": [1, 1, 1], "at": [-3.3, 0.75, 2.4], "color": "#A8794B"},
+      {"shape": "box", "size": [0.8, 0.8, 0.8], "at": [-3.2, 1.65, 2.5], "tilt": [0, 20, 0], "color": "#8A6340"},
+      {"shape": "ball", "size": [1, 0.9, 1], "at": [3.2, 0.7, 2.3], "color": "#E0CB8C"}
+    ],
+    "trader": [
+      {"shape": "box", "size": [0.5, 1.4, 0.3], "at": [0, 0.95, 1.4], "color": "#76B041"},
+      {"shape": "box", "size": [0.34, 0.36, 0.34], "at": [0, 1.85, 1.4], "color": "#C68B62"},
+      {"shape": "cylinder", "size": [0.7, 0.06, 0.7], "at": [0, 2.05, 1.4], "color": "#E9D8B0"},
+      {"shape": "cylinder", "size": [0.38, 0.2, 0.38], "at": [0, 2.15, 1.4], "color": "#E9D8B0"},
+      {"shape": "box", "size": [0.05, 0.06, 0.02], "at": [-0.08, 1.88, 1.225], "color": "#22252B"},
+      {"shape": "box", "size": [0.05, 0.06, 0.02], "at": [0.08, 1.88, 1.225], "color": "#22252B"}
+    ]
+  }
+}

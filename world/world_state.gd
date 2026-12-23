@@ -9,12 +9,14 @@ signal tree_chopped(tree: Vector3i, hits: float)
 signal drop_changed(number: int)
 
 ## Raise this when the saved layout changes, and add a step to _upgrade.
-const FORMAT: int = 2
+const FORMAT: int = 3
 const SETTINGS_PATH: String = "res://data/saving.json"
 const GATHERING_PATH: String = "res://data/gathering.json"
 const TIME_PATH: String = "res://data/time.json"
 const WORLD_PART: String = "world"
 const PLAYERS_PART: String = "players"
+const MONEY_PART: String = "money"
+const PLOTS_PART: String = "plots"
 const REGION_PREFIX: String = "verda_"
 ## Marks a plant that never grows back, because its ground is gone.
 const NEVER: float = -1.0
@@ -25,6 +27,13 @@ var world_id: String
 ## Real minutes of play time in the world, which also gives the time of day.
 var minutes: float
 var players: Dictionary[String, PlayerState] = {}
+## Who this computer's player is to the host: "owner", or a longer id for a
+## friend. Land uses these ids.
+var my_id: String = GameWorld.LOCAL_PLAYER
+## The name of everyone who ever played here, by id.
+var names: Dictionary[String, String] = {}
+var land: Land = Land.new()
+var market: Market
 var terrain: TerrainStore = TerrainStore.new()
 ## Chunk to plant id to the minute it was gathered.
 var gathered: Dictionary[Vector2i, Dictionary] = {}
@@ -47,6 +56,8 @@ func _init(p_seed: int) -> void:
 	var time: Dictionary = DataFile.load_dict(TIME_PATH)
 	minutes = time["start_minutes_after_sunrise"]
 	day_minutes = float(time["daylight_minutes"]) + float(time["night_minutes"])
+	market = Market.new(day_minutes)
+	market.pass_time(minutes)
 	gathering = DataFile.load_dict(GATHERING_PATH)
 	_region_chunks = DataFile.load_dict(SETTINGS_PATH)["region_chunks"]
 
@@ -55,6 +66,14 @@ func player(id: String) -> PlayerState:
 	if not players.has(id):
 		players[id] = PlayerState.new(gathering)
 	return players[id]
+
+
+## The name of every player the host has met, by id.
+func known_names() -> Dictionary[String, String]:
+	var result: Dictionary[String, String] = {}
+	for id: String in players:
+		result[id] = players[id].name
+	return result
 
 
 func mark_gathered(chunk: Vector2i, plant: int, minute: float) -> void:
@@ -115,9 +134,10 @@ func set_chops(tree: Vector3i, hits: float) -> void:
 ## things, and calls them the local player, because on their computer they are.
 func snapshot_for(player_id: String, chunk_m: int) -> Dictionary[String, Dictionary]:
 	var parts: Dictionary[String, Dictionary] = snapshot(chunk_m)
-	parts[PLAYERS_PART]["players"] = {
-		GameWorld.LOCAL_PLAYER: parts[PLAYERS_PART]["players"][player_id],
-	}
+	for part: String in [PLAYERS_PART, MONEY_PART]:
+		parts[part]["players"] = {GameWorld.LOCAL_PLAYER: parts[part]["players"][player_id]}
+	parts[PLAYERS_PART]["my_id"] = player_id
+	parts[PLAYERS_PART]["names"] = known_names()
 	return parts
 
 
@@ -128,9 +148,13 @@ func snapshot(chunk_m: int) -> Dictionary[String, Dictionary]:
 		"format": FORMAT, "seed": world_seed, "id": world_id, "minutes": minutes, "next_drop": next_drop,
 	}
 	var player_data: Dictionary = {}
+	var money: Dictionary = {}
 	for id: String in players:
 		player_data[id] = players[id].to_data()
+		money[id] = players[id].money
 	parts[PLAYERS_PART] = {"format": FORMAT, "players": player_data}
+	parts[MONEY_PART] = {"format": FORMAT, "players": money, "market": market.to_data()}
+	parts[PLOTS_PART] = {"format": FORMAT, "chunks": land.to_data()}
 
 	var regions: Dictionary[Vector2i, Dictionary] = {}
 	var dug: Dictionary[Vector2i, Dictionary] = terrain.blocks_by_region(chunk_m * _region_chunks)
@@ -160,13 +184,21 @@ static func encode(parts: Dictionary[String, Dictionary]) -> Dictionary[String, 
 ## Rebuilds a world from saved files. Returns null if this build can't read them.
 static func decode(files: Dictionary[String, PackedByteArray]) -> WorldState:
 	var parts: Dictionary[String, Dictionary] = {}
+	var is_older: bool = false
 	for part: String in files:
 		# bytes_to_var never creates objects, so a file can't run any code.
 		var value: Variant = bytes_to_var(files[part])
-		if not value is Dictionary or not _upgrade(value, part):
+		if not value is Dictionary:
+			return null
+		is_older = is_older or value.get("format") != FORMAT
+		if not _upgrade(value, part):
 			return null
 		parts[part] = value
 	if not parts.has(WORLD_PART) or not parts.has(PLAYERS_PART):
+		return null
+	if is_older:
+		_add_new_parts(parts)
+	if not parts.has(MONEY_PART) or not parts.has(PLOTS_PART):
 		return null
 
 	var world: Dictionary = parts[WORLD_PART]
@@ -176,6 +208,13 @@ static func decode(files: Dictionary[String, PackedByteArray]) -> WorldState:
 	state.next_drop = world["next_drop"]
 	for id: String in parts[PLAYERS_PART]["players"]:
 		state.player(id).load_data(parts[PLAYERS_PART]["players"][id])
+		state.player(id).money = parts[MONEY_PART]["players"][id]
+	state.my_id = parts[PLAYERS_PART].get("my_id", GameWorld.LOCAL_PLAYER)
+	state.names = state.known_names()
+	if parts[PLAYERS_PART].has("names"):
+		state.names.assign(parts[PLAYERS_PART]["names"])
+	state.market.load_data(parts[MONEY_PART]["market"])
+	state.land.load_data(parts[PLOTS_PART]["chunks"])
 	for part: String in parts:
 		if part.begins_with(REGION_PREFIX):
 			state.terrain.load_blocks(parts[part]["blocks"])
@@ -198,8 +237,25 @@ static func _upgrade(part: Dictionary, part_name: String) -> bool:
 		elif part_name == PLAYERS_PART:
 			for id: String in part["players"]:
 				part["players"][id]["name"] = ""
+	if format <= 2 and part_name == PLAYERS_PART:
+		# Format 3 added money and plots.
+		for id: String in part["players"]:
+			part["players"][id]["has_used_free_plot"] = false
 	part["format"] = FORMAT
 	return true
+
+
+# Whole files that older saves didn't have. Everyone gets the normal start.
+static func _add_new_parts(parts: Dictionary[String, Dictionary]) -> void:
+	if not parts.has(MONEY_PART):
+		var fresh: WorldState = WorldState.new(0)
+		var money: Dictionary = {}
+		for id: String in parts[PLAYERS_PART]["players"]:
+			money[id] = PlayerState.new(fresh.gathering).money
+		var market_data: Dictionary = {"sold": {}, "minute": parts[WORLD_PART]["minutes"]}
+		parts[MONEY_PART] = {"format": FORMAT, "players": money, "market": market_data}
+	if not parts.has(PLOTS_PART):
+		parts[PLOTS_PART] = {"format": FORMAT, "chunks": {}}
 
 
 static func _new_id() -> String:

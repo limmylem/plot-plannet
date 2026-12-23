@@ -1,12 +1,11 @@
 class_name InventoryScreen
-extends ColorRect
+extends GameScreen
 ## The backpack and hand crafting. Every button only asks the Host.
 
 const COLUMNS: int = 6
 ## Materials are dropped this many at a time. Shift drops all of them.
 const DROP_COUNT: int = 20
 
-var _world: GameWorld
 var _slots: Array[ItemSlot] = []
 var _held: int = -1
 var _units: Label
@@ -16,14 +15,8 @@ var _recipes: VBoxContainer
 
 func setup(world: GameWorld) -> void:
 	_world = world
-	var center: CenterContainer = CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(center)
-	var row: HBoxContainer = HBoxContainer.new()
-	row.add_theme_constant_override("separation", 24)
-	center.add_child(row)
-
+	open_action = "inventory"
+	var row: HBoxContainer = _add_columns()
 	var left: VBoxContainer = _add_panel(row, 420)
 	_units = _add_label(left, "", 28)
 	_materials = _add_list(left)
@@ -48,20 +41,9 @@ func setup(world: GameWorld) -> void:
 	_inventory().changed.connect(refresh)
 
 
-func _input(event: InputEvent) -> void:
-	if _world == null or not _world.is_loaded or _world.chat.is_open:
-		return
-	var is_closing: bool = visible and event.is_action_pressed("ui_cancel")
-	if is_closing or event.is_action_pressed("inventory"):
-		get_viewport().set_input_as_handled()
-		set_open(not visible)
-
-
 func set_open(is_open: bool) -> void:
-	visible = is_open
 	_held = -1
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if is_open else Input.MOUSE_MODE_CAPTURED
-	refresh()
+	super(is_open)
 
 
 func refresh() -> void:
@@ -75,9 +57,9 @@ func refresh() -> void:
 	_clear(_materials)
 	for id: String in Items.materials():
 		if inventory.count_of(id) > 0:
-			_add_row(
-				_materials, id, "%s  %d" % [Items.name_of(id), inventory.count_of(id)], "Drop", true,
-				_drop_material.bind(id)
+			_add_button(
+				_add_row(_materials, id, "%s  %d" % [Items.name_of(id), inventory.count_of(id)]),
+				"Drop", true, _drop_material.bind(id)
 			)
 	_clear(_recipes)
 	for recipe: Dictionary in _world.rules.recipes.values():
@@ -87,8 +69,8 @@ func refresh() -> void:
 		var title: String = Items.name_of(recipe["id"])
 		if recipe["makes"] > 1:
 			title += " × %d" % recipe["makes"]
-		_add_row(
-			_recipes, recipe["id"], "%s\n%s" % [title, ", ".join(needs)], "Make",
+		_add_button(
+			_add_row(_recipes, recipe["id"], "%s\n%s" % [title, ", ".join(needs)]), "Make",
 			inventory.can_afford(recipe["needs"]), _craft.bind(recipe["id"])
 		)
 
@@ -121,69 +103,4 @@ func _craft(id: String) -> void:
 
 
 func _inventory() -> Inventory:
-	return _world.state.player(GameWorld.LOCAL_PLAYER).inventory
-
-
-func _add_panel(parent: Control, width: float) -> VBoxContainer:
-	var panel: PanelContainer = PanelContainer.new()
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color("#1D3557")
-	style.set_corner_radius_all(12)
-	style.set_content_margin_all(20)
-	panel.add_theme_stylebox_override("panel", style)
-	panel.custom_minimum_size = Vector2(width, 520)
-	parent.add_child(panel)
-	var column: VBoxContainer = VBoxContainer.new()
-	column.add_theme_constant_override("separation", 12)
-	panel.add_child(column)
-	return column
-
-
-func _add_list(parent: Control) -> VBoxContainer:
-	var scroll: ScrollContainer = ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	parent.add_child(scroll)
-	var list: VBoxContainer = VBoxContainer.new()
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(list)
-	return list
-
-
-func _add_label(parent: Control, text: String, font_size: int) -> Label:
-	var label: Label = Label.new()
-	label.text = text
-	label.add_theme_font_size_override("font_size", font_size)
-	parent.add_child(label)
-	return label
-
-
-func _add_row(
-	list: Control, id: String, text: String, action: String, is_allowed: bool, on_press: Callable
-) -> void:
-	var row: HBoxContainer = HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	list.add_child(row)
-	var picture: TextureRect = TextureRect.new()
-	picture.texture = _world.hud.icons.icon_for(id)
-	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	picture.custom_minimum_size = Vector2(48, 48)
-	row.add_child(picture)
-	var label: Label = _add_label(row, text, 20)
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var button: Button = Button.new()
-	button.text = action
-	button.focus_mode = Control.FOCUS_NONE
-	button.disabled = not is_allowed
-	button.custom_minimum_size = Vector2(84, 44)
-	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	button.pressed.connect(on_press)
-	row.add_child(button)
-
-
-func _clear(list: Control) -> void:
-	for child: Node in list.get_children():
-		list.remove_child(child)
-		child.queue_free()
+	return _me().inventory

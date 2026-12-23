@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 GODOT="${GODOT:-godot}"
 LOGS="$(mktemp -d)"
 trap 'rm -rf "$LOGS"' EXIT
-SLOW="res://tests/world/test_game_world.gd res://tests/world/test_gathering.gd res://tests/net/test_session.gd"
+SLOW="res://tests/world/test_game_world.gd res://tests/world/test_gathering.gd res://tests/net/test_session.gd res://tests/plots/test_plots_in_world.gd"
 
 # The very first import crashes on exit with the terrain add-on, after its work is done.
 # A second pass is clean, so only a second failure counts.

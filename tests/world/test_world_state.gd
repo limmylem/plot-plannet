@@ -8,11 +8,45 @@ func _format_1() -> Dictionary[String, Dictionary]:
 	state.add_drop("wood", 5, Vector3(1, 2, 3))
 	state.mark_gathered(Vector2i(2, 3), 4, 1.5)
 	var parts: Dictionary[String, Dictionary] = state.snapshot(32)
+	_remove_format_3(parts)
 	for part: String in parts:
 		parts[part]["format"] = 1
 	parts[WorldState.WORLD_PART].erase("id")
 	parts[WorldState.PLAYERS_PART]["players"]["owner"].erase("name")
 	return parts
+
+
+# Takes out what Milestone 4 added, which leaves the layout Milestone 3 saved.
+func _remove_format_3(parts: Dictionary[String, Dictionary]) -> void:
+	parts.erase(WorldState.MONEY_PART)
+	parts.erase(WorldState.PLOTS_PART)
+	for id: String in parts[WorldState.PLAYERS_PART]["players"]:
+		parts[WorldState.PLAYERS_PART]["players"][id].erase("has_used_free_plot")
+	for part: String in parts:
+		parts[part]["format"] = 2
+
+
+func test_worlds_from_milestone_3_still_open() -> void:
+	var old: WorldState = WorldState.new(5)
+	old.player("owner").inventory.add("copper", 7)
+	old.player("p_anna").name = "Anna"
+	var parts: Dictionary[String, Dictionary] = old.snapshot(64)
+	_remove_format_3(parts)
+	var state: WorldState = WorldState.decode(WorldState.encode(parts))
+	assert_not_null(state)
+	assert_eq(state.player("owner").inventory.count_of("copper"), 7)
+	for id: String in ["owner", "p_anna"]:
+		assert_eq(state.player(id).money, 100000, "starts with $1,000")
+		assert_false(state.player(id).has_used_free_plot)
+	assert_true(state.land.chunks.is_empty())
+	assert_eq(state.names["p_anna"], "Anna")
+
+
+func test_a_new_save_without_its_money_is_not_opened() -> void:
+	# Opening it anyway would quietly give everyone their starting money again.
+	var parts: Dictionary[String, Dictionary] = WorldState.new(5).snapshot(64)
+	parts.erase(WorldState.MONEY_PART)
+	assert_null(WorldState.decode(WorldState.encode(parts)))
 
 
 func test_worlds_from_milestone_2_still_open() -> void:
@@ -34,7 +68,8 @@ func test_a_joining_player_gets_only_their_own_things() -> void:
 	state.player("p_bob").inventory.add("fibre", 9)
 	var parts: Dictionary[String, Dictionary] = state.snapshot_for("p_anna", 32)
 	assert_eq(parts[WorldState.PLAYERS_PART]["players"].keys(), ["owner"])
-	assert_false(var_to_str(parts).contains("p_bob"), "no other ids")
+	assert_eq(parts[WorldState.MONEY_PART]["players"].keys(), ["owner"])
+	assert_false(var_to_str(parts).contains("fibre"), "nobody else's things")
 	var copy: WorldState = WorldState.decode(WorldState.encode(parts))
 	assert_eq(copy.player("owner").inventory.materials, {"wood": 3} as Dictionary[String, int])
 	assert_eq(state.players.size(), 3, "the host's world is untouched")

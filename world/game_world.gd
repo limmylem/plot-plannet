@@ -32,11 +32,15 @@ var sky: WorldSky
 var plants: Plants
 var ores: OreMap
 var drops: Drops
+var borders: Borders = Borders.new()
 var terrain: VoxelLodTerrain
 var is_loaded: bool = false
 var full_detail_m: float
 
 var _view: Dictionary
+var _push_speed: float
+var _since_land_check: float = 0.0
+var _blocked_slack: float
 var _maps: WorldMaps
 var _tool: VoxelTool
 var _water: MeshInstance3D
@@ -54,6 +58,8 @@ var _failed_leave_ms: int = -1000000
 @onready var hud: Hud = %Hud
 @onready var chat: Chat = %Chat
 @onready var inventory_screen: InventoryScreen = %InventoryScreen
+@onready var trade_screen: TradeScreen = %TradeScreen
+@onready var plot_screen: PlotScreen = %PlotScreen
 
 
 func _ready() -> void:
@@ -81,12 +87,21 @@ func _ready() -> void:
 	if not Net.is_client():
 		host = Host.new(self)
 		state.player(LOCAL_PLAYER).name = Net.profile.name
+		state.names = state.known_names()
 	add_child(sync)
 	sync.setup(self)
 	_add_player()
 	drops = Drops.new()
 	add_child(drops)
 	drops.setup(self)
+	for at: Transform3D in gen.posts:
+		var post: TradingPost = TradingPost.new(gen.landmarks["trading_post"])
+		post.transform = at
+		add_child(post)
+	add_child(borders)
+	borders.setup(self)
+	_push_speed = DataFile.load_dict(Market.DATA_PATH)["blocked_push_speed"]
+	_blocked_slack = DataFile.load_dict(Market.DATA_PATH)["blocked_slack_m"]
 	while process_mode != Node.PROCESS_MODE_DISABLED and not (
 		is_ground_ready(player.position) and plants.is_loaded_near(player.position)
 	):
@@ -98,11 +113,15 @@ func _ready() -> void:
 	hud.setup(self)
 	inventory_screen.setup(self)
 	chat.setup(self)
+	trade_screen.setup(self)
+	plot_screen.setup(self)
 	is_loaded = true
 	player.is_active = true
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if not App.world_notice.is_empty():
 		hud.show_message(App.world_notice, 12.0)
+	elif not state.player(LOCAL_PLAYER).has_used_free_plot:
+		hud.show_message("Your first plot is free. Walk to a meadow you like and press P", 10.0)
 	if host == null:
 		Net.start_listening()
 	elif App.is_open_to_friends:
@@ -134,6 +153,13 @@ func _process(delta: float) -> void:
 		if _since_save > _autosave_seconds and not is_saving():
 			save()
 		_finish_save()
+	state.market.pass_time(state.minutes)
+	_since_land_check += delta
+	if host != null and _since_land_check >= 1.0:
+		_since_land_check = 0.0
+		host.collect_rents()
+		_free_stuck_players()
+	borders.update_around(player.position, player.tools.is_holding_flag() or plot_screen.visible)
 	sky.clock.set_total(state.minutes)
 	if ores.show_around(player.position):
 		_ground_material.set_shader_parameter("ore_count", ores.count)
@@ -196,6 +222,13 @@ func save() -> void:
 	)
 
 
+## The plan asks for a save before any large purchase. It runs in the background,
+## and is skipped if one is already on its way.
+func save_before_purchase() -> void:
+	if not is_saving():
+		save()
+
+
 func is_saving() -> bool:
 	return _save_task >= 0
 
@@ -215,6 +248,44 @@ func save_before_leaving() -> bool:
 		+ "Leave again now to go without saving.", LEAVE_ANYWAY_SECONDS
 	)
 	return false
+
+
+## How fast a player is being pushed off a plot they're blocked from.
+func push_out(at: Vector3) -> Vector3:
+	return state.land.way_out(state.my_id, at, gen.chunk_size).limit_length() * _push_speed
+
+
+func _free_stuck_players() -> void:
+	var now: float = Time.get_ticks_msec() / 1000.0
+	var goal: Vector3 = host.way_out_when_stuck(LOCAL_PLAYER, now)
+	if goal != Vector3.INF:
+		player.position = goal
+	for number: int in Net.peers:
+		if Net.peers[number].is_joined:
+			goal = host.way_out_when_stuck(Net.peers[number].player_id, now)
+			if goal != Vector3.INF:
+				Net.put(number, goal)
+
+
+## False if this step takes a blocked player deeper into a plot. Being a little
+## inside is fine, because the push takes a moment.
+func may_step(player_id: String, from: Vector3, to: Vector3) -> bool:
+	var depth: float = state.land.way_out(player_id, to, gen.chunk_size).length()
+	if depth <= _blocked_slack:
+		return true
+	return depth <= state.land.way_out(player_id, from, gen.chunk_size).length() + 0.01
+
+
+## Whose land this is, in a few words.
+func describe_plot(chunk: Vector2i) -> String:
+	if gen.is_landmark(chunk):
+		return "Trading post"
+	var owner_id: String = state.land.owner_of(chunk)
+	if owner_id.is_empty():
+		return "Wild land"
+	if owner_id == state.my_id:
+		return "Your plot"
+	return "%s's plot" % state.names.get(owner_id, "Someone")
 
 
 ## Where a player's eyes are, as far as the host knows.
