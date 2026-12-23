@@ -28,10 +28,12 @@ var rules: Rules
 var host: Host
 var sync: WorldSync = WorldSync.new()
 var player: Player
+var build_tools: BuildTools = BuildTools.new()
 var sky: WorldSky
 var plants: Plants
 var ores: OreMap
 var drops: Drops
+var builds: Builds = Builds.new()
 var borders: Borders = Borders.new()
 var terrain: VoxelLodTerrain
 var is_loaded: bool = false
@@ -60,6 +62,7 @@ var _failed_leave_ms: int = -1000000
 @onready var inventory_screen: InventoryScreen = %InventoryScreen
 @onready var trade_screen: TradeScreen = %TradeScreen
 @onready var plot_screen: PlotScreen = %PlotScreen
+@onready var build_screen: BuildScreen = %BuildScreen
 
 
 func _ready() -> void:
@@ -94,6 +97,9 @@ func _ready() -> void:
 	drops = Drops.new()
 	add_child(drops)
 	drops.setup(self)
+	add_child(builds)
+	builds.setup(self)
+	builds.make_solid_near(player.position)
 	for at: Transform3D in gen.posts:
 		var post: TradingPost = TradingPost.new(gen.landmarks["trading_post"])
 		post.transform = at
@@ -104,6 +110,7 @@ func _ready() -> void:
 	_blocked_slack = DataFile.load_dict(Market.DATA_PATH)["blocked_slack_m"]
 	while process_mode != Node.PROCESS_MODE_DISABLED and not (
 		is_ground_ready(player.position) and plants.is_loaded_near(player.position)
+		and builds.is_shown()
 	):
 		_loading_bar.value = minf(_loading_bar.value + 0.002, 0.98)
 		await get_tree().process_frame
@@ -115,6 +122,9 @@ func _ready() -> void:
 	chat.setup(self)
 	trade_screen.setup(self)
 	plot_screen.setup(self)
+	add_child(build_tools)
+	build_tools.setup(self)
+	build_screen.setup(self)
 	is_loaded = true
 	player.is_active = true
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -159,7 +169,7 @@ func _process(delta: float) -> void:
 		_since_land_check = 0.0
 		host.collect_rents()
 		_free_stuck_players()
-	borders.update_around(player.position, player.tools.is_holding_flag() or plot_screen.visible)
+	borders.update_around(player.position, player.tools.is_holding_flag() or plot_screen.visible or build_tools.is_on)
 	sky.clock.set_total(state.minutes)
 	if ores.show_around(player.position):
 		_ground_material.set_shader_parameter("ore_count", ores.count)
@@ -327,6 +337,34 @@ func is_ground_ready(at: Vector3) -> bool:
 	return true
 
 
+## Metres to the ground, below zero inside it. Only good close to the surface.
+func ground_distance(at: Vector3) -> float:
+	return _tool.get_voxel_f_interpolated(at)
+
+
+## Why this player may not build everywhere in this box, or "".
+func why_not_build_at(box: AABB) -> String:
+	for x: float in [box.position.x, box.end.x]:
+		for z: float in [box.position.z, box.end.z]:
+			if gen.is_near_post(x, z):
+				return Host.TRADERS_LAND
+			if state.land.level_of(state.my_id, gen.chunk_at(Vector3(x, 0, z))) < Land.Level.BUILDER:
+				return Host.NOT_ALLOWED
+	return ""
+
+
+## True if any player would be inside one of these parts.
+func is_someone_in(parts: Array) -> bool:
+	var height: float = player.eye_height(false)
+	var radius: float = player.radius()
+	if builds.is_in_the_way(parts, player.position, height, radius):
+		return true
+	for other: RemotePlayer in sync.others():
+		if builds.is_in_the_way(parts, other.position, height, radius):
+			return true
+	return false
+
+
 ## True if there is solid ground at this exact point.
 func is_solid(at: Vector3) -> bool:
 	return _tool.get_voxel_f_interpolated(at) < 0.0
@@ -365,6 +403,7 @@ func remove_scoop(center: Vector3, radius: float) -> void:
 		_tool, AABB(center - Vector3.ONE * margin, Vector3.ONE * margin * 2.0)
 	)
 	drops.wake_near(center, radius + 2.0)
+	builds.loose.wake_near(center, radius)
 	dug.emit(center, radius)
 
 

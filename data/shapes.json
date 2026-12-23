@@ -1,0 +1,140 @@
+{
+ "format": 1,
+ "shapes": {
+  "block": {
+   "name": "Block",
+   "kind": "block",
+   "size": [
+    1,
+    1,
+    1
+   ]
+  },
+  "plate": {
+   "name": "Plate",
+   "kind": "block",
+   "size": [
+    4,
+    3,
+    0.1
+   ]
+  },
+  "beam": {
+   "name": "Beam",
+   "kind": "block",
+   "size": [
+    0.25,
+    3,
+    0.25
+   ]
+  },
+  "wedge": {
+   "name": "Wedge",
+   "kind": "wedge",
+   "size": [
+    2,
+    1,
+    4
+   ]
+  },
+  "corner_wedge": {
+   "name": "Corner wedge",
+   "kind": "corner_wedge",
+   "size": [
+    2,
+    1,
+    2
+   ]
+  },
+  "cylinder": {
+   "name": "Cylinder",
+   "kind": "cylinder",
+   "size": [
+    0.5,
+    3,
+    0.5
+   ]
+  },
+  "half_cylinder": {
+   "name": "Half cylinder",
+   "kind": "half_cylinder",
+   "size": [
+    2,
+    1,
+    4
+   ]
+  },
+  "tube": {
+   "name": "Tube",
+   "kind": "tube",
+   "size": [
+    1,
+    1,
+    1
+   ]
+  },
+  "sphere": {
+   "name": "Sphere",
+   "kind": "sphere",
+   "size": [
+    1,
+    1,
+    1
+   ]
+  },
+  "half_sphere": {
+   "name": "Half sphere",
+   "kind": "half_sphere",
+   "size": [
+    2,
+    1,
+    2
+   ]
+  },
+  "cone": {
+   "name": "Cone",
+   "kind": "cone",
+   "size": [
+    1,
+    1,
+    1
+   ]
+  },
+  "arch": {
+   "name": "Arch",
+   "kind": "arch",
+   "size": [
+    2,
+    3,
+    0.25
+   ]
+  },
+  "curve": {
+   "name": "Curve",
+   "kind": "curve",
+   "size": [
+    2,
+    2,
+    0.5
+   ]
+  },
+  "pull": {
+   "name": "Drawn: pull",
+   "kind": "pull",
+   "size": [
+    1,
+    1,
+    0.25
+   ]
+  },
+  "spin": {
+   "name": "Drawn: spin",
+   "kind": "spin",
+   "size": [
+    1,
+    1,
+    1
+   ]
+  }
+ }
+}

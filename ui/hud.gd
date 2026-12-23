@@ -13,6 +13,8 @@ var _slots: Array[ItemSlot] = []
 var _hint: Label = Label.new()
 var _message: Label = Label.new()
 var _progress: ProgressBar = ProgressBar.new()
+var _slot_row: HBoxContainer = HBoxContainer.new()
+var _build_hud: BuildHud = BuildHud.new()
 var _message_seconds: float = 0.0
 var _money: Label = Label.new()
 var _place_name: Label = Label.new()
@@ -47,7 +49,7 @@ func _ready() -> void:
 
 func setup(world: GameWorld) -> void:
 	_world = world
-	var row: HBoxContainer = HBoxContainer.new()
+	var row: HBoxContainer = _slot_row
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_place(row, Vector2(0.5, 1.0), Vector2(900, ItemSlot.SIDE), Vector2(0, -60))
@@ -59,6 +61,12 @@ func setup(world: GameWorld) -> void:
 		_slots.append(slot)
 	world.state.player(GameWorld.LOCAL_PLAYER).inventory.changed.connect(_show_slots)
 	_show_slots()
+	add_child(_build_hud)
+	_build_hud.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_build_hud.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_build_hud.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_build_hud.offset_bottom = -20.0
+	_build_hud.setup(world)
 	show()
 
 
@@ -97,6 +105,8 @@ func _process(delta: float) -> void:
 	_money.visible = _money_seconds > 0.0
 	_place_seconds -= delta
 	_place_name.visible = _place_seconds > 0.0
+	if _world != null:
+		_slot_row.visible = not _world.build_tools.is_on
 	_since_refresh += delta
 	if _world != null and _world.is_loaded and _since_refresh >= REFRESH_SECONDS:
 		_since_refresh = 0.0
@@ -109,6 +119,8 @@ func _show_target() -> void:
 	var tools: PlayerTools = _world.player.tools
 	_hint.text = ""
 	_progress.hide()
+	if _world.build_tools.is_on:
+		return
 	var target: Dictionary = tools.pick_up_target()
 	if not target.is_empty():
 		_hint.text = "E: Pick up %s" % target["name"]

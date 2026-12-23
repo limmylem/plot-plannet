@@ -35,6 +35,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_show_held_item()
+	visible = not player.world.build_tools.is_on
 	_swing = minf(_swing + delta / SWING_SECONDS, 1.0)
 	var push: float = sin(_swing * PI)
 	_model.position = REST_POSITION + Vector3(-0.1, 0.05, -0.15) * push
@@ -45,6 +46,8 @@ func _physics_process(delta: float) -> void:
 	_use_wait -= delta
 	_pick_wait -= delta
 	if not player.is_active or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return
+	if player.world.build_tools.is_on:
 		return
 	for i: int in int(player.world.state.gathering["quick_slots"]):
 		if Input.is_action_just_pressed("slot_%d" % (i + 1)):
@@ -140,24 +143,25 @@ func pick_up_target() -> Dictionary:
 
 ## True if the trader's building is in front of the player and close enough.
 func is_looking_at_post() -> bool:
-	var hit: Dictionary = _ray(player.eye_position(), -global_basis.z, _trade_reach)
+	var hit: Dictionary = ray(player.eye_position(), -global_basis.z, _trade_reach)
 	return not hit.is_empty() and hit["collider"] is TradingPost
 
 
 ## What solid thing the player is looking at, if it's in reach.
 func look_hit() -> Dictionary:
-	return _ray(player.eye_position(), -global_basis.z, _reach)
+	return ray(player.eye_position(), -global_basis.z, _reach)
 
 
 ## A free point this far from someone's eyes, or nearer if something is there.
 func point_ahead(eye: Vector3, way: Vector3, distance: float) -> Vector3:
-	var hit: Dictionary = _ray(eye, way, distance + Drops.SIZE_M)
+	var hit: Dictionary = ray(eye, way, distance + Drops.SIZE_M)
 	if not hit.is_empty():
 		distance = eye.distance_to(hit["position"]) - Drops.SIZE_M
 	return eye + way * maxf(distance, 0.0)
 
 
-func _ray(from: Vector3, way: Vector3, distance: float) -> Dictionary:
+## What solid thing is this way, within this many metres.
+func ray(from: Vector3, way: Vector3, distance: float) -> Dictionary:
 	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
 		from, from + way * distance, 1
 	)

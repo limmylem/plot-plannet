@@ -63,6 +63,13 @@ open "Plot Planet.app" --args -- --walk-test
 
 Use `--walk-test=1` for a one-minute version.
 
+To check the speed with 4,000 parts in one chunk, which takes about a minute, use `--build-test` instead.
+
+## Building
+
+Press **B**. The panel at the bottom lists every key. **P** opens shapes, materials and colours. On a
+Mac, Cmd works like Ctrl.
+
 ## Plots and money
 
 Press **P** to see the plot you stand on, take your free one, and set what others may do there. Look

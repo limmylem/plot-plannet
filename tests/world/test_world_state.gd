@@ -26,6 +26,25 @@ func _remove_format_3(parts: Dictionary[String, Dictionary]) -> void:
 		parts[part]["format"] = 2
 
 
+func test_worlds_from_milestone_4_still_open() -> void:
+	var old: WorldState = WorldState.new(5)
+	old.player("owner").money = 4321
+	old.land.take(Vector2i(2, 3), "owner", 0, 0, true)
+	old.mark_gathered(Vector2i(2, 3), 4, 1.5)
+	var parts: Dictionary[String, Dictionary] = old.snapshot(64)
+	for part: String in parts:
+		parts[part]["format"] = 3
+		parts[part].erase("builds")
+		parts[part].erase("next_part")
+	var state: WorldState = WorldState.decode(WorldState.encode(parts))
+	assert_not_null(state)
+	assert_eq(state.player("owner").money, 4321)
+	assert_eq(state.land.owner_of(Vector2i(2, 3)), "owner")
+	assert_eq(state.gathered[Vector2i(2, 3)], {4: 1.5})
+	assert_true(state.builds.parts.is_empty())
+	assert_eq(state.builds.new_id(), 1)
+
+
 func test_worlds_from_milestone_3_still_open() -> void:
 	var old: WorldState = WorldState.new(5)
 	old.player("owner").inventory.add("copper", 7)

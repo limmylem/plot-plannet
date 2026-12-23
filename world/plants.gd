@@ -63,7 +63,7 @@ func _process(delta: float) -> void:
 	_since_regrow += delta
 	if _state != null and _since_regrow > REGROW_CHECK_SECONDS:
 		_since_regrow = 0.0
-		for chunk: Vector2i in _state.regrow(_regrow_minutes):
+		for chunk: Vector2i in _state.regrow(_regrow_minutes, _is_covered):
 			refresh(chunk)
 
 
@@ -90,11 +90,20 @@ func find(chunk: Vector2i, id: int) -> WorldGen.Plant:
 	return null
 
 
+# Nothing grows back through someone's floor.
+func _is_covered(chunk: Vector2i, id: int) -> bool:
+	for plant: WorldGen.Plant in all_in(chunk):
+		if plant.id == id:
+			var room: AABB = AABB(plant.transform.origin - Vector3(0.5, 0.2, 0.5), Vector3(1.0, 2.7, 1.0))
+			return not _state.builds.parts_in(room).is_empty()
+	return false
+
+
 ## Everything standing in a chunk now, leaving out what has been gathered.
 func standing_in(chunk: Vector2i) -> Array[WorldGen.Plant]:
 	var result: Array[WorldGen.Plant] = []
 	for plant: WorldGen.Plant in all_in(chunk):
-		if not _state.is_gathered(chunk, plant.id, _regrow_minutes):
+		if not _state.gathered.get(chunk, {}).has(plant.id):
 			result.append(plant)
 	return result
 

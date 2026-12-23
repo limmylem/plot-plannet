@@ -136,13 +136,15 @@ The owner confirmed that it works.
   holds only a second scramble of it.
 - `core/coop_test.gd` and `core/coop_bot.gd` ship with the game, so any build can be checked.
 
-## Milestone 4: Plots and money — built, needs the owner's check
+## Milestone 4: Plots and money — done
+
+The owner confirmed that it works.
 
 | Done when | Status |
 | --- | --- |
 | Price formula matches hand-worked examples | Passes, 7 examples |
 | Buying and reselling can never make a profit from the bank | Passes. Also 4,000 random purchases, sales and deals between three players |
-| A visitor can't dig, build or take items on someone's plot | Passes for digging, chopping, picking and dropping, also with two copies of the game. Building comes in Milestone 5 and has to use the same check, `Host._is_allowed` |
+| A visitor can't dig, build or take items on someone's plot | Passes for digging, chopping, picking and dropping, also with two copies of the game. Building comes in Milestone 5 and has to use the same check, `Host.is_allowed` |
 | Two players buying the same chunk at once: only one succeeds and only one pays | Passes. The requests were made directly after each other on the host, which is how it handles them |
 
 ### What works
@@ -189,4 +191,57 @@ The owner confirmed that it works.
 - An owner who sends a tenant away pays back that day's rent.
 - Nobody can dig within 11 m of a trading post.
 
-## Next: Milestone 5, Free building
+## Milestone 5: Free building — built, needs the owner's check
+
+| Done when | Status |
+| --- | --- |
+| A new player can build a small house within 15 minutes | **Needs a person.** A test builds a floor, four walls, a doorway and a roof with the real tools in 7 clicks |
+| 4,000 parts in a chunk still runs at 60 FPS | **Needs a real graphics card.** Run `--build-test`. Without drawing, it runs at 145 FPS, and a change in a full chunk takes the host 8 ms |
+| Materials used and returned always match | Passes, also over 100 random edits, falling, undo and co-op |
+| 100 undos and redos leave the build unchanged | Passes. Parts, welds and materials are exactly the same |
+
+### What works
+
+- 13 basic shapes, plus outlines you draw yourself and pull or spin. 5 cm to 8 m per side.
+- Place, remove, resize, turn (15°, 1° or freely), snap, mirror, select, copy, paste, undo, redo,
+  paint, change material, and cut holes with any shape.
+- 1 m³ costs 20 units. Removing gives everything back, and so does cutting a hole.
+- Parts that touch are welded. Whatever loses its connection to the ground falls as one piece, also
+  when the ground is dug away. Undo puts it back up.
+- The panel in build mode shows cost, mass, what's wrong and how full the chunk is.
+- Building works in co-op with the same land rules as digging: Builder level on plots, everyone on
+  wild land.
+- Worlds from earlier milestones still open. They are upgraded to save format 4.
+
+### Known limits
+
+- Painting pictures on faces isn't built. The plan doesn't list it under Milestone 5.
+- Taking a fallen piece apart can't be undone. Its materials do come back.
+- Fallen pieces collide as if holes cut in them were filled.
+- Fallen pieces can't be welded to a build again.
+- At most 16 cuts in one part, and 500 parts in one paste.
+- The host doesn't check yet whether a friend walks through a wall.
+- Undo is forgotten when the world closes.
+- The Windows and Mac builds were exported but not run.
+
+### How to test it yourself
+
+1. Open a world, gather or buy wood, take your free plot and press B.
+2. Place a floor, press 2 for plates, and put walls on it. R turns them.
+3. Press C, look at a wall and click to cut a doorway.
+4. Press P for shapes, materials and colours. Choose "Drawn: pull" and draw something.
+5. Remove the only thing that holds something up. Then press Ctrl+Z.
+6. Press F to fly over your plot, X to select, Ctrl+C and Ctrl+V to copy.
+7. Run the game with `-- --build-test`.
+
+### Decisions
+
+- Every edit is "take these parts away, add these", and all of it happens or none of it. Painting,
+  cutting, pasting and undo all use that one path in `build/build_host.gd`.
+- Part prices are worked out by the host from the exact volume and rounded up to a whole unit.
+- Parts weld within 2 cm, and count as on the ground within 15 cm.
+- Not in the plan, so chosen here: C cuts, Q changes the side that the wheel resizes, P opens the
+  building window in build mode, and density of each material (`data/materials.json`).
+- Ctrl doesn't crouch in build mode, because it's also used to copy and undo.
+
+## Next: Milestone 6

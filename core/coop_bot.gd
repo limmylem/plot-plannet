@@ -39,6 +39,7 @@ func _first_visit() -> void:
 	# What the host did before this player arrived.
 	await _say("GROUND %s" % CoopTest.ground_fingerprint(_world))
 	await _say("PLANTS %s" % CoopTest.plants_fingerprint(_world))
+	await _say("BUILDS %s" % CoopTest.builds_fingerprint(_world))
 	_check(_world.state.drops.size() == 2, "sees %d drops" % _world.state.drops.size())
 
 	# A fair request.
@@ -60,9 +61,49 @@ func _first_visit() -> void:
 	_check(not _world.is_solid(spot), "the hole isn't here")
 	await _say("DUG %s" % var_to_str(spot))
 
+	await _build_things()
 	await _visit_plot()
 	await _cheat()
+	await _say("AFTER %s" % CoopTest.builds_fingerprint(_world))
 	await _say("BAG %s" % JSON.stringify(bag.materials))
+
+
+# Builds, undoes, redoes and removes a block, then cuts the leg off the host's
+# platform, which anyone may do on wild land.
+func _build_things() -> void:
+	var builds: BuildState = _world.state.builds
+	var stone: int = _bag().count_of("stone")
+	var count: int = builds.parts.size()
+	var at: Vector3 = _on_ground(_world.player.position + Vector3(0, 0, 3)) + Vector3.UP * 0.4
+	for step: Array in [
+		["build", [[], [_block(at, "stone")]], 1], ["undo", [], 0], ["redo", [], 1],
+	]:
+		_world.ask(step[0], step[1])
+		await get_tree().create_timer(0.6).timeout
+		_check(builds.parts.size() == count + int(step[2]), "%s didn't work" % step[0])
+		_check(_bag().count_of("stone") == stone - 20 * int(step[2]), "%s cost the wrong amount" % step[0])
+	_world.ask("build", [[builds.parts.keys()[-1]], []])
+	await get_tree().create_timer(0.6).timeout
+	_check(_bag().count_of("stone") == stone, "didn't get everything back")
+	var wood: int = _bag().count_of("wood")
+	for id: int in builds.parts.keys():
+		if builds.grounded.has(id):
+			_world.ask("build", [[id], []])
+	await get_tree().create_timer(2.5).timeout
+	_check(_bag().count_of("wood") == wood + 4, "the leg gave %d wood" % (_bag().count_of("wood") - wood))
+	_check(builds.parts.is_empty() and builds.loose.size() == 1, "the platform didn't come loose")
+	if builds.loose.size() == 1:
+		var fallen: Transform3D = builds.loose.values()[0]["move"]
+		var part: Dictionary = builds.loose.values()[0]["parts"][0]
+		var drop: float = Vector3(part["pos"]).y - (fallen * Vector3(part["pos"])).y
+		_check(drop > 1.0, "the platform fell only %.1f m" % drop)
+
+
+func _block(at: Vector3, material: String, size: Vector3 = Vector3.ONE) -> Dictionary:
+	return {
+		"shape": "block", "mat": material, "size": size, "pos": at, "rot": Quaternion.IDENTITY,
+		"color": 0x808080, "finish": "matte",
+	}
 
 
 # Trades, walks onto the host's plot next door, and learns what a visitor and a
@@ -90,9 +131,10 @@ func _visit_plot() -> void:
 	refusals.clear()
 	_world.ask("dig", [_on_ground(inside)])
 	_world.ask("claim", [chunk, 0])
+	_world.ask("build", [[], [_block(_on_ground(inside + Vector3(2, 0, 0)), "stone")]])
 	await get_tree().create_timer(0.5).timeout
 	_check(refusals.has(Host.NOT_ALLOWED), "could dig on the host's plot: %s" % str(refusals))
-	_check(refusals.size() == 2, "could claim the host's plot: %s" % str(refusals))
+	_check(refusals.size() == 3, "could claim or build on the host's plot: %s" % str(refusals))
 
 	# The host now blocks everyone, and this player is pushed back out.
 	await _say("BLOCK me")
@@ -125,6 +167,7 @@ func _on_ground(at: Vector3) -> Vector3:
 func _cheat() -> void:
 	var before: Dictionary = _bag().to_data()
 	var far: Vector3 = _world.player.position + Vector3(300, 0, 0)
+	var near: Vector3 = _on_ground(_world.player.position + Vector3(2, 0, 0))
 	var fakes: Array[Array] = [
 		["give", ["gold", 400]], ["add", ["gold", 400]], ["craft", ["gold"]], ["craft", ["torch"]],
 		["drop_material", ["gold", 50]], ["drop_material", ["stone", -50]],
@@ -136,6 +179,10 @@ func _cheat() -> void:
 		["trade_sell", ["gold", 5]], ["trade_buy", ["gold", 5]], ["trade_buy", ["wood", -20]],
 		["claim", [Vector2i(9, 9), 0]], ["claim_free", [Vector2i(9, 9)]], ["sell_land", [Vector2i(9, 9)]],
 		["buy_land", [Vector2i(9, 9), 0]], ["set_access", [Vector2i(9, 9), "*", 4]],
+		["build", [[], [_block(far, "stone")]]], ["build", [[], [_block(near, "gold")]]],
+		["build", [[], [_block(near, "stone", Vector3.ONE * 80.0)]]], ["build", [[424242], []]],
+		["build", [[], [_block(near, "stone", Vector3(-1, 1, 1))]]], ["build", ["all", {}]],
+		["build", [[], [{"shape": "pull"}]]], ["redo", [5]],
 		["rent", [Vector2i(9, 9), -5]], ["change_money", [100000]],
 	]
 	var refusals: Array[int] = [0]
@@ -168,6 +215,7 @@ func _second_visit() -> void:
 	_check(_world.state.land.chunks.size() == 1, "the plot is gone")
 	await _say("AT %s" % var_to_str(_world.player.position))
 	await _say("GROUND %s" % CoopTest.ground_fingerprint(_world))
+	await _say("BUILDS %s" % CoopTest.builds_fingerprint(_world))
 
 
 # Walks at a fair speed, straight there.

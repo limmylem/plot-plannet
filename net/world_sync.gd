@@ -8,6 +8,7 @@ var _others: Dictionary[int, RemotePlayer] = {}
 var _since_move: float = 0.0
 var _since_drops: float = 0.0
 var _since_clock: float = 0.0
+var _since_loose: float = 0.0
 ## Bags that changed since they were last sent.
 var _changed_bags: Dictionary[int, bool] = {}
 ## Digs in ground that was still loading here, with the time they came in.
@@ -23,6 +24,8 @@ func setup(world: GameWorld) -> void:
 		state.drop_changed.connect(_on_drop_changed)
 		state.land.changed.connect(_on_land_changed)
 		state.market.changed.connect(_on_market_changed)
+		state.builds.changed.connect(_on_built)
+		state.builds.loose_changed.connect(_on_loose_changed)
 		world.dug.connect(_on_dug)
 		world.chat_said.connect(_on_chat_said)
 		Net.player_joined.connect(_on_player_joined)
@@ -63,6 +66,7 @@ func _process(delta: float) -> void:
 			_send_positions()
 		_send_bags()
 		_send_drops(delta)
+		_send_loose(delta)
 		_since_clock += delta
 		if _since_clock >= float(Net.data["clock_seconds"]):
 			_since_clock = 0.0
@@ -157,6 +161,25 @@ func _on_drop_changed(number: int) -> void:
 	Net.tell_all("drop", [number, _world.state.drops.get(number, {})])
 
 
+func _on_built(removed: Array, added: Array) -> void:
+	var ids: Array = removed.map(func(part: Dictionary) -> int: return part["id"])
+	Net.tell_all("built", [ids, added])
+
+
+func _on_loose_changed(number: int) -> void:
+	Net.tell_all("loose", [number, _world.state.builds.loose.get(number, {})])
+
+
+func _send_loose(delta: float) -> void:
+	_since_loose += delta
+	if _since_loose < 1.0 / float(Parts.rules()["loose_updates_per_second"]):
+		return
+	_since_loose = 0.0
+	var moved: Dictionary[int, Transform3D] = _world.builds.loose.take_moved()
+	if not moved.is_empty():
+		Net.tell_all("loose_moved", [moved])
+
+
 func _on_land_changed(chunk: Vector2i) -> void:
 	Net.tell_all("land", [chunk, _world.state.land.chunks.get(chunk, {})])
 
@@ -205,6 +228,14 @@ func _apply(event: String, args: Array) -> void:
 			me.inventory.load_data(args[0])
 		"land":
 			state.land.apply(args[0], args[1])
+		"built":
+			state.builds.change(args[0], args[1])
+		"loose":
+			state.builds.set_loose(args[0], args[1])
+		"loose_moved":
+			for number: int in args[0]:
+				if state.builds.loose.has(number):
+					state.builds.loose[number]["move"] = args[0][number]
 		"market":
 			state.market.load_data(args[0])
 		"names":

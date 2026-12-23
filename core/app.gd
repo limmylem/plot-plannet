@@ -5,6 +5,7 @@ const MAIN_MENU: String = "res://ui/main_menu.tscn"
 const GAME_WORLD: String = "res://world/game_world.tscn"
 const SMOKE_TEST_ARG: String = "--smoke-test"
 const WALK_TEST_ARG: String = "--walk-test"
+const BUILD_TEST_ARG: String = "--build-test"
 const COOP_TEST_ARG: String = "--coop-test"
 const COOP_BOT_ARG: String = "--coop-bot="
 const SMOKE_FRAMES: int = 30
@@ -39,6 +40,8 @@ func _ready() -> void:
 			if "=" in argument:
 				walk.minutes = argument.get_slice("=", 1).to_float()
 			add_child.call_deferred(walk)
+		elif argument == BUILD_TEST_ARG:
+			add_child.call_deferred(BuildTest.new())
 		elif argument == COOP_TEST_ARG:
 			add_child.call_deferred(CoopTest.new())
 		elif argument.begins_with(COOP_BOT_ARG):
@@ -123,7 +126,7 @@ func _change_scene(path: String) -> void:
 		push_error("Could not open %s: %s" % [path, error_string(error)])
 
 
-## Opens every screen, makes a world, digs a hole, saves and loads it, then quits.
+## Opens every screen, makes a world, digs a hole, builds a block, saves and loads it, then quits.
 ## Lets a script prove that an exported build works: "Plot Planet" -- --smoke-test
 func _run_smoke_test() -> void:
 	Worlds.root = SMOKE_ROOT
@@ -142,6 +145,11 @@ func _run_smoke_test() -> void:
 		world.player.look_toward(world.player.position + Vector3(1.5, 0, 0))
 		hole = world.player.tools.look_hit().get("position", hole)
 		passed = world.player.tools.use().is_empty() and bag.units_used() > 0
+		bag.add("wood", 60)
+		world.build_tools.set_on(true)
+		world.player.look_toward(world.player.position + Vector3(-2.0, 0, 0))
+		passed = world.build_tools.click().is_empty() and passed
+		world.build_tools.set_on(false)
 		before = bag.to_data()
 		world.inventory_screen.set_open(true)
 	await _wait_frames()
@@ -155,6 +163,7 @@ func _run_smoke_test() -> void:
 		var world: GameWorld = get_tree().current_scene
 		passed = not world.is_solid(hole + Vector3.DOWN * 0.3)
 		passed = passed and world_state.player(GameWorld.LOCAL_PLAYER).inventory.to_data() == before
+		passed = passed and world_state.builds.parts.size() == 1
 		world_folder = ""
 	SaveStore.remove_folder(SMOKE_ROOT)
 	print("SMOKE TEST %s" % ("PASSED" if passed else "FAILED"))

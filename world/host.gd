@@ -6,7 +6,7 @@ extends RefCounted
 ##
 ## The five checks: near enough (_is_near), allowed on this land (_is_allowed),
 ## has what it takes (each request), sensible values (handle), and not too fast
-## (handle for everything together, _is_too_soon for each kind of action).
+## (handle for everything together, is_too_soon for each kind of action).
 
 const TOO_FAR: String = "Too far away"
 const TOO_FAST: String = "Too fast"
@@ -42,9 +42,14 @@ const REQUESTS: Dictionary[String, Array] = {
 	"rent": [TYPE_VECTOR2I, TYPE_INT],
 	"end_rent": [TYPE_VECTOR2I],
 	"set_access": [TYPE_VECTOR2I, TYPE_STRING, TYPE_INT],
+	"build": [TYPE_ARRAY, TYPE_ARRAY],
+	"undo": [],
+	"redo": [],
 	"trade_sell": [TYPE_STRING, TYPE_INT],
 	"trade_buy": [TYPE_STRING, TYPE_INT],
 }
+
+var building: BuildHost
 
 var _world: GameWorld
 var _state: WorldState
@@ -62,6 +67,7 @@ var _patience: float
 func _init(world: GameWorld) -> void:
 	_world = world
 	_state = world.state
+	building = BuildHost.new(world, self)
 	_rules = _state.gathering
 	_net = DataFile.load_dict(Session.DATA_PATH)
 	_patience = DataFile.load_dict(Market.DATA_PATH)["blocked_patience_s"]
@@ -81,7 +87,7 @@ func handle(player_id: String, action: String, args: Array) -> String:
 
 ## Digs one scoop of ground and puts what was in it in the player's backpack.
 func request_dig(player_id: String, center: Vector3) -> String:
-	if _is_too_soon(player_id, "dig"):
+	if is_too_soon(player_id, "dig"):
 		return TOO_FAST
 	if not _is_near(player_id, center) or not _world.gen.is_inside(center.x, center.z):
 		return TOO_FAR
@@ -94,7 +100,7 @@ func request_dig(player_id: String, center: Vector3) -> String:
 		return TRADERS_LAND
 	# A scoop over a border needs permission on both sides.
 	for corner: Vector3 in [Vector3(1, 0, 1), Vector3(1, 0, -1), Vector3(-1, 0, 1), Vector3(-1, 0, -1)]:
-		if not _is_allowed(player_id, center + corner * (radius + 1.0)):
+		if not is_allowed(player_id, center + corner * (radius + 1.0)):
 			return NOT_ALLOWED
 	if center.y - radius <= _world.gen.bedrock + 1.0:
 		return "Bedrock can't be dug"
@@ -120,7 +126,7 @@ func request_dig(player_id: String, center: Vector3) -> String:
 		total += units[id]
 	if total > player.inventory.max_units - player.inventory.units_used():
 		return BACKPACK_FULL
-	_start_wait(player_id, "dig", _world.rules.dig_interval(kind, center))
+	start_wait(player_id, "dig", _world.rules.dig_interval(kind, center))
 
 	for id: String in found:
 		player.leftovers[id] = found[id] + player.leftovers.get(id, 0.0) - units[id]
@@ -128,6 +134,7 @@ func request_dig(player_id: String, center: Vector3) -> String:
 			player.inventory.add(id, units[id])
 	_world.remove_scoop(center, radius)
 	_topple_plants(center, radius)
+	building.check_ground(center, radius)
 	return ""
 
 
@@ -142,14 +149,14 @@ func request_chop(player_id: String, chunk: Vector2i, plant_id: int) -> String:
 	trunk.y = clampf(_world.eye_of(player_id).y, trunk.y, trunk.y + 6.0)
 	if not _is_near(player_id, trunk):
 		return TOO_FAR
-	if not _is_allowed(player_id, trunk):
+	if not is_allowed(player_id, trunk):
 		return NOT_ALLOWED
 	var player: PlayerState = _state.player(player_id)
 	if player.inventory.room_for("wood") < int(_rules["tree_wood"]):
 		return BACKPACK_FULL
-	if _is_too_soon(player_id, "chop"):
+	if is_too_soon(player_id, "chop"):
 		return TOO_FAST
-	_start_wait(player_id, "chop", _rules["chop_interval_s"])
+	start_wait(player_id, "chop", _rules["chop_interval_s"])
 
 	var key: Vector3i = Vector3i(chunk.x, chunk.y, plant_id)
 	var has_axe: bool = Items.tool_kind(player.held_item()) == "axe"
@@ -173,11 +180,11 @@ func request_pick_plant(player_id: String, chunk: Vector2i, plant_id: int) -> St
 		return NOT_POSSIBLE
 	if not _is_near(player_id, plant.transform.origin):
 		return TOO_FAR
-	if not _is_allowed(player_id, plant.transform.origin):
+	if not is_allowed(player_id, plant.transform.origin):
 		return NOT_ALLOWED
-	if _is_too_soon(player_id, "pick up"):
+	if is_too_soon(player_id, "pick up"):
 		return TOO_FAST
-	_start_wait(player_id, "pick up", _rules["pick_up_interval_s"])
+	start_wait(player_id, "pick up", _rules["pick_up_interval_s"])
 	var gives: String = _world.gen.loose["types"][plant.type]["gives"]
 	if not _state.player(player_id).inventory.add(gives, plant.amount):
 		return BACKPACK_FULL
@@ -193,11 +200,11 @@ func request_pick_drop(player_id: String, number: int) -> String:
 	var drop: Dictionary = _state.drops[number]
 	if not _is_near(player_id, drop["position"]):
 		return TOO_FAR
-	if not _is_allowed(player_id, drop["position"]):
+	if not is_allowed(player_id, drop["position"]):
 		return NOT_ALLOWED
-	if _is_too_soon(player_id, "pick up"):
+	if is_too_soon(player_id, "pick up"):
 		return TOO_FAST
-	_start_wait(player_id, "pick up", _rules["pick_up_interval_s"])
+	start_wait(player_id, "pick up", _rules["pick_up_interval_s"])
 	var inventory: Inventory = _state.player(player_id).inventory
 	var taken: int = mini(drop["count"], inventory.room_for(drop["id"]))
 	if taken <= 0 or not inventory.add(drop["id"], taken):
@@ -211,7 +218,7 @@ func request_drop_material(player_id: String, id: String, count: int) -> String:
 	if not Items.is_material(id):
 		return NOT_POSSIBLE
 	var at: Vector3 = _world.drop_point(player_id)
-	if not _is_allowed(player_id, at):
+	if not is_allowed(player_id, at):
 		return NO_DROPPING
 	if not _state.player(player_id).inventory.remove(id, count):
 		return NOT_POSSIBLE
@@ -222,7 +229,7 @@ func request_drop_material(player_id: String, id: String, count: int) -> String:
 ## Drops everything in one slot in front of the player.
 func request_drop_slot(player_id: String, slot: int) -> String:
 	var at: Vector3 = _world.drop_point(player_id)
-	if not _is_allowed(player_id, at):
+	if not is_allowed(player_id, at):
 		return NO_DROPPING
 	var taken: Dictionary = _state.player(player_id).inventory.take_slot(slot)
 	if taken.is_empty():
@@ -314,12 +321,12 @@ func _topple_plants(center: Vector3, radius: float) -> void:
 
 ## Says something to everyone.
 func request_chat(player_id: String, text: String) -> String:
-	if _is_too_soon(player_id, "chat"):
+	if is_too_soon(player_id, "chat"):
 		return TOO_FAST
 	text = Profile.clean_text(text, _net["chat_length"])
 	if text.is_empty():
 		return NOT_POSSIBLE
-	_start_wait(player_id, "chat", _net["chat_interval_s"])
+	start_wait(player_id, "chat", _net["chat_interval_s"])
 	_world.chat_said.emit(_state.player(player_id).name, text)
 	return ""
 
@@ -521,6 +528,19 @@ func request_set_access(player_id: String, chunk: Vector2i, person: String, leve
 	return ""
 
 
+## Takes parts away and puts new ones in. Everything in build mode is this.
+func request_build(player_id: String, remove: Array, add: Array) -> String:
+	return building.build(player_id, remove, add)
+
+
+func request_undo(player_id: String) -> String:
+	return building.undo(player_id)
+
+
+func request_redo(player_id: String) -> String:
+	return building.redo(player_id)
+
+
 ## Sells materials to the trader.
 func request_trade_sell(player_id: String, id: String, count: int) -> String:
 	if not _is_at_post(player_id):
@@ -587,9 +607,9 @@ func _announce(player_id: String, what: String) -> void:
 	_world.chat_said.emit("", "%s %s" % [_state.player(player_id).name, what])
 
 
-# Digging, taking and later building need the Builder level on someone's plot.
-# Wild land is open to everyone.
-func _is_allowed(player_id: String, position: Vector3) -> bool:
+## Digging, taking and building need the Builder level on someone's plot.
+## Wild land is open to everyone.
+func is_allowed(player_id: String, position: Vector3) -> bool:
 	return _state.land.level_of(player_id, _world.gen.chunk_at(position)) >= Land.Level.BUILDER
 
 
@@ -606,12 +626,12 @@ func _is_near(player_id: String, target: Vector3) -> bool:
 
 # Requests don't arrive evenly over a network, so one may come a little early.
 # The wait still adds up in full, so nobody can go faster for long.
-func _is_too_soon(player_id: String, action: String) -> bool:
+func is_too_soon(player_id: String, action: String) -> bool:
 	var early: float = _net["lag_allowance_s"]
 	return Time.get_ticks_msec() < _ready_at.get(player_id + " " + action, 0) - int(early * 1000.0)
 
 
-func _start_wait(player_id: String, action: String, seconds: float) -> void:
+func start_wait(player_id: String, action: String, seconds: float) -> void:
 	var key: String = player_id + " " + action
 	_ready_at[key] = maxi(_ready_at.get(key, 0), Time.get_ticks_msec()) + int(seconds * 1000.0)
 

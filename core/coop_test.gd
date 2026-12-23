@@ -30,11 +30,15 @@ func _ready() -> void:
 
 	var ground: String = ground_fingerprint(_world)
 	var plants: String = plants_fingerprint(_world)
+	var builds: String = builds_fingerprint(_world)
 	_start_bot(1)
 	_check(await _until(_has_result), "the second player finished")
 	_check(_said.get("RESULT", "") == "ok", "second player: %s" % _said.get("RESULT", "silent"))
 	_check(_said.get("GROUND", "") == ground, "sees ground dug before joining")
 	_check(_said.get("PLANTS", "") == plants, "sees plants picked before joining")
+	_check(_said.get("BUILDS", "") == builds, "sees what was built before joining")
+	_check(_world.state.builds.loose.size() == 1, "their cut let the platform fall")
+	_check(_said.get("AFTER", "") == builds_fingerprint(_world), "both agree on the builds after it")
 	var hole: Vector3 = str_to_var(_said.get("DUG", "Vector3(0, 0, 0)"))
 	_check(not _world.is_solid(hole), "the host sees the other player's hole")
 	var bag: Inventory = _other_player().inventory
@@ -48,11 +52,13 @@ func _ready() -> void:
 	# Changes made while they are away, and a save and load in between.
 	var at: Vector3 = _other_player().position
 	_dig(Vector3(2.5, -0.8, 1.0))
+	_check(_build(_away(3.0) + Vector3(0, 0.4, 0), Vector3.ONE).is_empty(), "the host builds while they are away")
 	_check(_world.save_before_leaving(), "saves with a friend's things in it")
 	var saved: WorldState = WorldState.decode(Worlds.store_for("world_1").read()["parts"])
 	_check(saved.players.size() == 2, "both players are in the save")
 	_said.clear()
 	ground = ground_fingerprint(_world)
+	builds = builds_fingerprint(_world)
 	_start_bot(2)
 	_check(await _until(_has_result), "they came back")
 	_check(_said.get("RESULT", "") == "ok", "second visit: %s" % _said.get("RESULT", "silent"))
@@ -60,6 +66,7 @@ func _ready() -> void:
 	var back: Vector3 = str_to_var(_said.get("AT", "Vector3(0, 0, 0)"))
 	_check(back.distance_to(at) < 1.0, "they are where they left")
 	_check(_said.get("GROUND", "") == ground, "sees what changed while away")
+	_check(_said.get("BUILDS", "") == builds, "sees what was built while away")
 	_finish()
 
 
@@ -73,6 +80,21 @@ static func ground_fingerprint(world: GameWorld) -> String:
 		var cell: Vector3i = Vector3i(i % 16, (i / 16) % 16, i / 256)
 		values.append(ground.get_voxel(cell.x, cell.y, cell.z, VoxelBuffer.CHANNEL_SDF))
 	return str(hash(values))
+
+
+## Every part, what it's welded to, and what has come loose.
+static func builds_fingerprint(world: GameWorld) -> String:
+	var lines: PackedStringArray = []
+	var builds: BuildState = world.state.builds
+	for id: int in builds.parts:
+		var welds: Array = Array(builds.welds[id])
+		welds.sort()
+		lines.append("%s %s %s" % [var_to_str(builds.parts[id]), welds, builds.grounded.has(id)])
+	for number: int in builds.loose:
+		for part: Dictionary in builds.loose[number]["parts"]:
+			lines.append("%d %s" % [number, var_to_str(part)])
+	lines.sort()
+	return "%d of them, %d" % [lines.size(), hash("\n".join(lines))]
 
 
 static func plants_fingerprint(world: GameWorld) -> String:
@@ -94,6 +116,12 @@ func _change_the_world() -> void:
 	bag.remove("stone", bag.count_of("stone") - 40)
 	_world.ask("drop_material", ["stone", 40])
 	_world.ask("drop_slot", [0])
+	# A platform on one leg, away from where the others walk.
+	bag.add("wood", 200)
+	_check(_build(_away(6.0) + Vector3(0, 1.4, 0), Vector3(0.25, 3, 0.25)).is_empty(), "builds a leg")
+	await get_tree().create_timer(0.3).timeout
+	var refusal: String = _build(_away(6.0) + Vector3(0, 3.0, 0), Vector3(2, 0.2, 2))
+	_check(refusal.is_empty(), "builds a platform %s" % refusal)
 	await get_tree().create_timer(1.5).timeout
 
 
@@ -108,6 +136,21 @@ func _claim_next_door() -> void:
 		if is_dry and _world.rules.land_prices.why_not_free(_plot).is_empty():
 			break
 	_world.state.land.take(_plot, GameWorld.LOCAL_PLAYER, 0, 0, true)
+
+
+# This many metres from the start, away from the trader's land.
+func _away(distance: float) -> Vector3:
+	var way: Vector3 = _world.gen.find_start() - _world.gen.posts[0].origin
+	return (way * Vector3(1, 0, 1)).normalized() * distance
+
+
+func _build(offset: Vector3, size: Vector3) -> String:
+	var at: Vector3 = _world.gen.find_start() + offset
+	at.y = _world.gen.height_at(at.x, at.z) + offset.y
+	return _world.host.handle(GameWorld.LOCAL_PLAYER, "build", [[], [{
+		"shape": "block", "mat": "wood", "size": size, "pos": at, "rot": Quaternion.IDENTITY,
+		"color": 0xA8794B, "finish": "matte",
+	}]])
 
 
 func _dig(offset: Vector3) -> void:

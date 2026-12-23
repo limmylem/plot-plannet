@@ -196,7 +196,7 @@ func test_loose_things_are_picked_up_once_and_grow_back_after_3_days() -> void:
 	world.state.minutes = now + 3 * 24 - 0.1
 	assert_null(world.plants.find(found["chunk"], plant.id), "not quite 3 days")
 	world.state.minutes = now + 3 * 24 + 0.1
-	assert_true(found["chunk"] in world.state.regrow(3 * 24))
+	assert_true(found["chunk"] in world.state.regrow(3 * 24, world.plants._is_covered))
 	assert_not_null(world.plants.find(found["chunk"], plant.id))
 	world.state.minutes = now
 

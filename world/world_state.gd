@@ -9,13 +9,14 @@ signal tree_chopped(tree: Vector3i, hits: float)
 signal drop_changed(number: int)
 
 ## Raise this when the saved layout changes, and add a step to _upgrade.
-const FORMAT: int = 3
+const FORMAT: int = 4
 const SETTINGS_PATH: String = "res://data/saving.json"
 const GATHERING_PATH: String = "res://data/gathering.json"
 const TIME_PATH: String = "res://data/time.json"
 const WORLD_PART: String = "world"
 const PLAYERS_PART: String = "players"
 const MONEY_PART: String = "money"
+const PLANET_PATH: String = "res://data/planet_verda.json"
 const PLOTS_PART: String = "plots"
 const REGION_PREFIX: String = "verda_"
 ## Marks a plant that never grows back, because its ground is gone.
@@ -34,6 +35,8 @@ var my_id: String = GameWorld.LOCAL_PLAYER
 var names: Dictionary[String, String] = {}
 var land: Land = Land.new()
 var market: Market
+## Everything that players built.
+var builds: BuildState
 var terrain: TerrainStore = TerrainStore.new()
 ## Chunk to plant id to the minute it was gathered.
 var gathered: Dictionary[Vector2i, Dictionary] = {}
@@ -58,6 +61,7 @@ func _init(p_seed: int) -> void:
 	day_minutes = float(time["daylight_minutes"]) + float(time["night_minutes"])
 	market = Market.new(day_minutes)
 	market.pass_time(minutes)
+	builds = BuildState.new(DataFile.load_dict(PLANET_PATH)["chunk_m"])
 	gathering = DataFile.load_dict(GATHERING_PATH)
 	_region_chunks = DataFile.load_dict(SETTINGS_PATH)["region_chunks"]
 
@@ -90,12 +94,12 @@ func is_gathered(chunk: Vector2i, plant: int, regrow_minutes: float) -> bool:
 	return minute == NEVER or minutes - minute < regrow_minutes
 
 
-## Forgets plants that have grown back, and returns the chunks they are in.
-func regrow(regrow_minutes: float) -> Array[Vector2i]:
+## Forgets plants that have grown back, except where something covers them, and returns the chunks they are in.
+func regrow(regrow_minutes: float, is_covered: Callable) -> Array[Vector2i]:
 	var changed: Array[Vector2i] = []
 	for chunk: Vector2i in gathered.keys():
 		for plant: int in gathered[chunk].keys():
-			if not is_gathered(chunk, plant, regrow_minutes):
+			if not is_gathered(chunk, plant, regrow_minutes) and not is_covered.call(chunk, plant):
 				gathered[chunk].erase(plant)
 				if not chunk in changed:
 					changed.append(chunk)
@@ -146,6 +150,7 @@ func snapshot(chunk_m: int) -> Dictionary[String, Dictionary]:
 	var parts: Dictionary[String, Dictionary] = {}
 	parts[WORLD_PART] = {
 		"format": FORMAT, "seed": world_seed, "id": world_id, "minutes": minutes, "next_drop": next_drop,
+		"next_part": builds.next_id,
 	}
 	var player_data: Dictionary = {}
 	var money: Dictionary = {}
@@ -169,6 +174,9 @@ func snapshot(chunk_m: int) -> Dictionary[String, Dictionary]:
 			(Vector2(at.x, at.z) / (chunk_m * _region_chunks)).floor()
 		)
 		_region_part(regions, region)["drops"][number] = drops[number].duplicate()
+	var built: Dictionary[Vector2i, Dictionary] = builds.to_regions(chunk_m * _region_chunks)
+	for region: Vector2i in built:
+		_region_part(regions, region)["builds"] = built[region]
 	for region: Vector2i in regions:
 		parts["%s%d_%d" % [REGION_PREFIX, region.x, region.y]] = regions[region]
 	return parts
@@ -206,6 +214,7 @@ static func decode(files: Dictionary[String, PackedByteArray]) -> WorldState:
 	state.world_id = world["id"]
 	state.minutes = world["minutes"]
 	state.next_drop = world["next_drop"]
+	state.builds.next_id = world["next_part"]
 	for id: String in parts[PLAYERS_PART]["players"]:
 		state.player(id).load_data(parts[PLAYERS_PART]["players"][id])
 		state.player(id).money = parts[MONEY_PART]["players"][id]
@@ -220,6 +229,8 @@ static func decode(files: Dictionary[String, PackedByteArray]) -> WorldState:
 			state.terrain.load_blocks(parts[part]["blocks"])
 			for chunk: Vector2i in parts[part]["gathered"]:
 				state.gathered[chunk] = parts[part]["gathered"][chunk]
+			if not parts[part]["builds"].is_empty():
+				state.builds.load_region(parts[part]["builds"])
 			for number: int in parts[part]["drops"]:
 				state.drops[number] = parts[part]["drops"][number]
 	return state
@@ -241,6 +252,12 @@ static func _upgrade(part: Dictionary, part_name: String) -> bool:
 		# Format 3 added money and plots.
 		for id: String in part["players"]:
 			part["players"][id]["has_used_free_plot"] = false
+	if format <= 3:
+		# Format 4 added building.
+		if part_name == WORLD_PART:
+			part["next_part"] = 1
+		elif part_name.begins_with(REGION_PREFIX):
+			part["builds"] = {}
 	part["format"] = FORMAT
 	return true
 
@@ -264,5 +281,5 @@ static func _new_id() -> String:
 
 func _region_part(regions: Dictionary[Vector2i, Dictionary], region: Vector2i) -> Dictionary:
 	if not regions.has(region):
-		regions[region] = {"format": FORMAT, "blocks": {}, "gathered": {}, "drops": {}}
+		regions[region] = {"format": FORMAT, "blocks": {}, "gathered": {}, "drops": {}, "builds": {}}
 	return regions[region]

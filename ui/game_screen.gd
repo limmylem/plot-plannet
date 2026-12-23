@@ -12,6 +12,8 @@ var _world: GameWorld
 func _input(event: InputEvent) -> void:
 	if _world == null or not _world.is_loaded or _world.chat.is_open:
 		return
+	if not visible and not can_open():
+		return
 	if visible:
 		var is_typing: bool = get_viewport().gui_get_focus_owner() is LineEdit
 		var is_same_key: bool = not open_action.is_empty() and event.is_action_pressed(open_action)
@@ -24,6 +26,11 @@ func _input(event: InputEvent) -> void:
 	):
 		get_viewport().set_input_as_handled()
 		set_open(true)
+
+
+## False while this screen's key means something else.
+func can_open() -> bool:
+	return true
 
 
 func set_open(is_open: bool) -> void:

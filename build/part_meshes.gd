@@ -1,0 +1,64 @@
+class_name PartMeshes
+extends RefCounted
+## Joins many parts into one mesh. "join" is safe to run on another thread.
+
+const FINISHES: Array[String] = ["matte", "gloss", "metal", "glass", "glow"]
+const GRAINS: Array[String] = ["plain", "wood", "stone"]
+
+static var _materials: Array[ShaderMaterial] = []
+
+
+## Vertex data for these parts, measured from "origin": [solid ones, glass ones].
+## A list is empty if there are no such parts.
+static func join(parts: Array, origin: Vector3) -> Array[Array]:
+	var result: Array[Array] = [[], []]
+	for is_glass: bool in [false, true]:
+		var points: PackedVector3Array = []
+		var normals: PackedVector3Array = []
+		var grain: PackedVector2Array = []
+		var kinds: PackedVector2Array = []
+		var colors: PackedColorArray = []
+		for part: Dictionary in parts:
+			if (part["finish"] == "glass") != is_glass:
+				continue
+			var shape: PartShape = PartShape.of(part)
+			var turn: Basis = Basis(part["rot"])
+			var count: int = shape.look.size()
+			points.append_array(Transform3D(turn, part["pos"] - origin) * shape.look)
+			normals.append_array(Transform3D(turn, Vector3.ZERO) * shape.look_normals)
+			grain.append_array(shape.look_grain)
+			var kind: PackedVector2Array = []
+			kind.resize(count)
+			kind.fill(Vector2(
+				GRAINS.find(Items.materials()[part["mat"]]["grain"]), FINISHES.find(part["finish"])
+			))
+			kinds.append_array(kind)
+			var color: PackedColorArray = []
+			color.resize(count)
+			color.fill(Color.hex((int(part["color"]) << 8) | 0xFF).srgb_to_linear())
+			colors.append_array(color)
+		if points.is_empty():
+			continue
+		var arrays: Array = []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = points
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		arrays[Mesh.ARRAY_TEX_UV] = grain
+		arrays[Mesh.ARRAY_TEX_UV2] = kinds
+		arrays[Mesh.ARRAY_COLOR] = colors
+		result[int(is_glass)] = arrays
+	return result
+
+
+static func to_mesh(joined: Array[Array]) -> ArrayMesh:
+	if _materials.is_empty():
+		for path: String in ["res://assets/shaders/parts.gdshader", "res://assets/shaders/glass.gdshader"]:
+			var material: ShaderMaterial = ShaderMaterial.new()
+			material.shader = load(path)
+			_materials.append(material)
+	var mesh: ArrayMesh = ArrayMesh.new()
+	for i: int in 2:
+		if not joined[i].is_empty():
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, joined[i])
+			mesh.surface_set_material(mesh.get_surface_count() - 1, _materials[i])
+	return mesh

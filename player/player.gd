@@ -11,6 +11,9 @@ var is_active: bool = false
 ## Lets a test walk the player without a keyboard: x is right, y is back.
 var auto_move: Vector2 = Vector2.ZERO
 var auto_jump: bool = false
+## Only in build mode, on land where the player may build.
+var is_flying: bool = false
+var _down_seconds: float = 0.0
 
 var tools: PlayerTools = PlayerTools.new()
 ## Looking up is above 0.
@@ -63,7 +66,9 @@ func _physics_process(delta: float) -> void:
 	if not is_active or not world.is_ground_ready(position):
 		return
 	_update_crouch()
-	if is_swimming():
+	if is_flying:
+		_fly(delta)
+	elif is_swimming():
 		_swim(delta)
 	else:
 		_walk(delta)
@@ -83,6 +88,10 @@ func eye_position() -> Vector3:
 func eye_height(crouched: bool) -> float:
 	var height: float = _crouch_height if crouched else _stand_height
 	return height - float(_data["eye_below_top_m"])
+
+
+func radius() -> float:
+	return _capsule.radius
 
 
 func is_swimming() -> bool:
@@ -113,6 +122,14 @@ func _walk(delta: float) -> void:
 		velocity.y = _jump_speed
 
 
+func _fly(delta: float) -> void:
+	var way: Vector3 = basis * _move_input()
+	# Ctrl is also used to copy and undo, so only holding it goes down.
+	_down_seconds = _down_seconds + delta if _pressed("crouch") else 0.0
+	way.y = float(_pressed("jump")) - float(_down_seconds > 0.3)
+	velocity = velocity.move_toward(way.limit_length() * float(_data["fly_speed"]), _data["acceleration"] * delta)
+
+
 func _swim(delta: float) -> void:
 	var speed: float = _data["swim_speed"]
 	var way: Vector3 = _camera.global_basis * _move_input()
@@ -141,7 +158,7 @@ func is_crouched() -> bool:
 
 
 func _update_crouch() -> void:
-	if _pressed("crouch") and not is_swimming():
+	if _pressed("crouch") and not is_swimming() and not world.build_tools.is_on:
 		_set_height(_crouch_height)
 	elif is_crouched():
 		var room: Vector3 = Vector3.UP * (_stand_height - _crouch_height)

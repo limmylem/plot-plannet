@@ -20,9 +20,27 @@
     "slot_8": "8",
     "slot_9": "9",
     "chat": "Enter",
-    "plot": "P"
+    "plot": "P",
+    "build": "B",
+    "build_menu": "P",
+    "turn_y": "R",
+    "turn_x": "T",
+    "turn_z": "Y",
+    "grid": "G",
+    "mirror": "M",
+    "box_select": "X",
+    "cut": "C",
+    "next_side": "Q",
+    "fly": "F",
+    "copy": "C",
+    "paste": "V",
+    "undo": "Z",
+    "redo": "Y"
   },
   "mouse": {
-    "use": 1
+    "use": 1,
+    "remove": 2,
+    "bigger": 4,
+    "smaller": 5
   }
 }

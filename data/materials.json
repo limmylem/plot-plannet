@@ -1,18 +1,18 @@
 {
   "format": 1,
   "materials": {
-    "wood": {"name": "Wood", "tier": 0, "price": 0.2, "color": "#A8794B"},
-    "stone": {"name": "Stone", "tier": 0, "price": 0.2, "color": "#8A8782"},
-    "fibre": {"name": "Fibre", "tier": 0, "price": 0.2, "color": "#A9C46C"},
-    "clay": {"name": "Clay", "tier": 0, "price": 0.3, "color": "#B07A5E"},
-    "sand": {"name": "Sand", "tier": 0, "price": 0.2, "color": "#E0CB8C"},
-    "copper": {"name": "Copper ore", "tier": 1, "price": 1, "color": "#D9773D"},
-    "coal": {"name": "Coal", "tier": 1, "price": 0.5, "color": "#2B2A2E"},
-    "iron": {"name": "Iron ore", "tier": 1, "price": 1.5, "color": "#B5564A"},
-    "aluminium": {"name": "Aluminium ore", "tier": 2, "price": 3, "color": "#C9D3DC"},
-    "lithium": {"name": "Lithium ore", "tier": 2, "price": 6, "color": "#E6A9D0"},
-    "gold": {"name": "Gold ore", "tier": 2, "price": 15, "color": "#F4C430"},
-    "titanium": {"name": "Titanium ore", "tier": 3, "price": 20, "color": "#5E7FA3"},
-    "uranium": {"name": "Uranium ore", "tier": 3, "price": 40, "color": "#7BE04B"}
+    "wood": {"name": "Wood", "tier": 0, "price": 0.2, "color": "#A8794B", "density": 600, "grain": "wood"},
+    "stone": {"name": "Stone", "tier": 0, "price": 0.2, "color": "#8A8782", "density": 2500, "grain": "stone"},
+    "fibre": {"name": "Fibre", "tier": 0, "price": 0.2, "color": "#A9C46C", "density": 300, "grain": "plain"},
+    "clay": {"name": "Clay", "tier": 0, "price": 0.3, "color": "#B07A5E", "density": 1900, "grain": "stone"},
+    "sand": {"name": "Sand", "tier": 0, "price": 0.2, "color": "#E0CB8C", "density": 1600, "grain": "stone"},
+    "copper": {"name": "Copper ore", "tier": 1, "price": 1, "color": "#D9773D", "density": 8900, "grain": "stone"},
+    "coal": {"name": "Coal", "tier": 1, "price": 0.5, "color": "#2B2A2E", "density": 1300, "grain": "stone"},
+    "iron": {"name": "Iron ore", "tier": 1, "price": 1.5, "color": "#B5564A", "density": 7800, "grain": "stone"},
+    "aluminium": {"name": "Aluminium ore", "tier": 2, "price": 3, "color": "#C9D3DC", "density": 2700, "grain": "stone"},
+    "lithium": {"name": "Lithium ore", "tier": 2, "price": 6, "color": "#E6A9D0", "density": 530, "grain": "stone"},
+    "gold": {"name": "Gold ore", "tier": 2, "price": 15, "color": "#F4C430", "density": 19300, "grain": "stone"},
+    "titanium": {"name": "Titanium ore", "tier": 3, "price": 20, "color": "#5E7FA3", "density": 4500, "grain": "stone"},
+    "uranium": {"name": "Uranium ore", "tier": 3, "price": 40, "color": "#7BE04B", "density": 19000, "grain": "stone"}
   }
 }

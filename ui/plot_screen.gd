@@ -31,6 +31,10 @@ func setup(world: GameWorld) -> void:
 	world.state.land.changed.connect(func(_changed: Vector2i) -> void: refresh())
 
 
+func can_open() -> bool:
+	return not _world.build_tools.is_on
+
+
 func set_open(is_open: bool) -> void:
 	_chunk = _world.gen.chunk_at(_world.player.position)
 	super(is_open)
