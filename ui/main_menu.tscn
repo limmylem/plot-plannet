@@ -34,12 +34,21 @@ theme_override_font_sizes/font_size = 96
 text = "Plot Planet"
 horizontal_alignment = 1
 
-[node name="TestWorldButton" type="Button" parent="Center/Column"]
+[node name="PlayButton" type="Button" parent="Center/Column"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 72)
 layout_mode = 2
 theme_override_font_sizes/font_size = 32
-text = "Test world"
+text = "Play"
+
+[node name="SeedInput" type="LineEdit" parent="Center/Column"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+theme_override_font_sizes/font_size = 26
+placeholder_text = "World seed (leave empty for random)"
+alignment = 1
+max_length = 18
 
 [node name="QuitButton" type="Button" parent="Center/Column"]
 unique_name_in_owner = true

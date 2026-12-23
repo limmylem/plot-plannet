@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "walk_speed": 4.5,
+  "sprint_speed": 7,
+  "crouch_speed": 2.2,
+  "swim_speed": 3,
+  "acceleration": 40,
+  "air_acceleration": 12,
+  "jump_height_m": 1.2,
+  "gravity": 18,
+  "height_m": 1.8,
+  "crouch_height_m": 1.1,
+  "radius_m": 0.35,
+  "eye_below_top_m": 0.15,
+  "max_slope_deg": 50,
+  "mouse_degrees_per_pixel": 0.12,
+  "field_of_view": 80,
+  "dig_reach_m": 5,
+  "dig_radius_m": 0.9,
+  "dig_interval_s": 0.25
+}

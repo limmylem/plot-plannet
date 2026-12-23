@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "map_pixels": 1024,
+  "full_detail_m": 128,
+  "view_distance_m": 768,
+  "mesh_block_m": 32,
+  "lod_count": 5,
+  "soil_depth_m": 1.5,
+  "rock_depth_m": 5,
+  "soil_color": "#7A5B3E",
+  "rock_color": "#77736E",
+  "snow_color": "#F2F6F8",
+  "snow_line_m": 85,
+  "cliff_slope": 0.72,
+  "water_color": "#2C7DA0",
+  "trees": {
+    "near_m": 128,
+    "far_m": 512,
+    "solid_chunks": 1,
+    "chunks_shown_per_frame": 2
+  }
+}

@@ -118,7 +118,7 @@ func _smoothstep(from: float, to: float, input: int) -> int:
 
 
 func _noise_2d(gen: WorldGen, id: String) -> int:
-	var node: int = _node(VoxelGraphFunction.NODE_NOISE_2D)
+	var node: int = _node(VoxelGraphFunction.NODE_FAST_NOISE_2D)
 	_graph.set_node_param(node, 0, gen.noise[id])
 	_graph.add_connection(_x, 0, node, 0)
 	_graph.add_connection(_z, 0, node, 1)
@@ -126,7 +126,7 @@ func _noise_2d(gen: WorldGen, id: String) -> int:
 
 
 func _noise_3d(gen: WorldGen, id: String) -> int:
-	var node: int = _node(VoxelGraphFunction.NODE_NOISE_3D)
+	var node: int = _node(VoxelGraphFunction.NODE_FAST_NOISE_3D)
 	_graph.set_node_param(node, 0, gen.noise[id])
 	_graph.add_connection(_x, 0, node, 0)
 	_graph.add_connection(_y, 0, node, 1)

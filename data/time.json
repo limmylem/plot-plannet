@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "daylight_minutes": 16,
+  "night_minutes": 8,
+  "start_minutes_after_sunrise": 2.5,
+  "sun_energy": 1.1,
+  "moon_energy": 0.12,
+  "twilight_height": 0.18,
+  "day": {"sky": "#3F86D9", "horizon": "#BFDDF0", "ambient": "#A9C3DC", "ambient_energy": 0.55},
+  "twilight": {"sky": "#4A4E86", "horizon": "#F0A06A", "ambient": "#A88E9C", "ambient_energy": 0.4},
+  "night": {"sky": "#070B1C", "horizon": "#16203B", "ambient": "#4A5C8C", "ambient_energy": 0.25},
+  "fog_density": 0.0011
+}

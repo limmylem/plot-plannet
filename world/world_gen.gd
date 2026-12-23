@@ -20,7 +20,7 @@ class Column:
 var world_seed: int
 var planet: Dictionary
 var trees: Dictionary
-var noise: Dictionary[String, FastNoiseLite] = {}
+var noise: Dictionary[String, ZN_FastNoiseLite] = {}
 var biomes: Array = []
 var size: int
 var half_size: float
@@ -28,15 +28,15 @@ var chunk_size: int
 var sea_level: float
 var bedrock: float
 
-var _continent: FastNoiseLite
-var _hills: FastNoiseLite
-var _mountain_area: FastNoiseLite
-var _ridges: FastNoiseLite
-var _temperature: FastNoiseLite
-var _rainfall: FastNoiseLite
-var _cave_a: FastNoiseLite
-var _cave_b: FastNoiseLite
-var _cavern: FastNoiseLite
+var _continent: ZN_FastNoiseLite
+var _hills: ZN_FastNoiseLite
+var _mountain_area: ZN_FastNoiseLite
+var _ridges: ZN_FastNoiseLite
+var _temperature: ZN_FastNoiseLite
+var _rainfall: ZN_FastNoiseLite
+var _cave_a: ZN_FastNoiseLite
+var _cave_b: ZN_FastNoiseLite
+var _cavern: ZN_FastNoiseLite
 
 var _ocean_floor: float
 var _land: float
@@ -257,13 +257,16 @@ func _find_biome(height: float, temperature: float, rainfall: float) -> int:
 	return _limits.size() - 1
 
 
-func _make_noise(id: String, settings: Dictionary) -> FastNoiseLite:
-	var result: FastNoiseLite = FastNoiseLite.new()
+func _make_noise(id: String, settings: Dictionary) -> ZN_FastNoiseLite:
+	# The add-on's own noise. It can run Godot's too, but many times slower.
+	var result: ZN_FastNoiseLite = ZN_FastNoiseLite.new()
 	result.seed = hash([world_seed, id]) & 0x7fffffff
-	result.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	result.frequency = 1.0 / float(settings["wavelength_m"])
+	result.noise_type = ZN_FastNoiseLite.TYPE_OPEN_SIMPLEX_2S
+	result.period = settings["wavelength_m"]
 	result.fractal_octaves = settings["octaves"]
 	result.fractal_type = (
-		FastNoiseLite.FRACTAL_RIDGED if settings.get("ridged", false) else FastNoiseLite.FRACTAL_FBM
+		ZN_FastNoiseLite.FRACTAL_RIDGED
+		if settings.get("ridged", false)
+		else ZN_FastNoiseLite.FRACTAL_FBM
 	)
 	return result
