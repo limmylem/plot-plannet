@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "items": {
+    "stone_axe": {
+      "name": "Stone axe", "stack": 1, "tool": "axe", "tier": 0,
+      "model": [
+        {"shape": "cylinder", "size": [0.05, 0.62, 0.05], "at": [0, 0, 0], "color": "#8A6340"},
+        {"shape": "box", "size": [0.06, 0.16, 0.24], "at": [0, 0.24, -0.1], "color": "#8A8782"},
+        {"shape": "box", "size": [0.08, 0.07, 0.08], "at": [0, 0.24, 0], "color": "#A9C46C"}
+      ]
+    },
+    "stone_pick": {
+      "name": "Stone pick", "stack": 1, "tool": "pick", "tier": 0,
+      "model": [
+        {"shape": "cylinder", "size": [0.05, 0.62, 0.05], "at": [0, 0, 0], "color": "#8A6340"},
+        {"shape": "cone", "size": [0.09, 0.3, 0.09], "at": [0, 0.24, -0.17], "tilt": [-105, 0, 0], "color": "#8A8782"},
+        {"shape": "cone", "size": [0.09, 0.3, 0.09], "at": [0, 0.24, 0.17], "tilt": [105, 0, 0], "color": "#8A8782"},
+        {"shape": "box", "size": [0.08, 0.08, 0.1], "at": [0, 0.26, 0], "color": "#A9C46C"}
+      ]
+    },
+    "stone_shovel": {
+      "name": "Stone shovel", "stack": 1, "tool": "shovel", "tier": 0,
+      "model": [
+        {"shape": "cylinder", "size": [0.05, 0.7, 0.05], "at": [0, 0, 0], "color": "#8A6340"},
+        {"shape": "box", "size": [0.2, 0.26, 0.04], "at": [0, 0.42, 0], "color": "#8A8782"},
+        {"shape": "box", "size": [0.08, 0.06, 0.08], "at": [0, 0.29, 0], "color": "#A9C46C"}
+      ]
+    },
+    "torch": {
+      "name": "Torch", "stack": 20, "light": {"energy": 2.2, "range_m": 14, "color": "#FFB866"},
+      "model": [
+        {"shape": "cylinder", "size": [0.05, 0.5, 0.05], "at": [0, 0, 0], "color": "#8A6340"},
+        {"shape": "ball", "size": [0.12, 0.18, 0.12], "at": [0, 0.3, 0], "color": "#FFB347"}
+      ]
+    }
+  }
+}

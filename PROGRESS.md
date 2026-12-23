@@ -5,7 +5,9 @@
 The menu, test runner and exports work. The exported game was confirmed working on the owner's
 computer.
 
-## Milestone 1: World and walking — built, needs a check on a real computer
+## Milestone 1: World and walking — done
+
+The owner confirmed that it runs well on their computer.
 
 | Done when | Status |
 | --- | --- |

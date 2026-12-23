@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "backpack_units": 400,
+  "backpack_slots": 24,
+  "quick_slots": 9,
+  "reach_m": 4.5,
+  "tree_wood": 20,
+  "tree_hits_with_axe": 6,
+  "hands_speed": 0.25,
+  "chop_interval_s": 0.6,
+  "pick_up_interval_s": 0.1,
+  "dig_radius_m": 0.75,
+  "ground_units_per_m3": 20,
+  "ore_units_per_m3": 10,
+  "soil_depth_m": 5,
+  "soil_by_biome": {"coast": "sand", "desert": "sand", "swamp": "clay"},
+  "rock": "stone",
+  "dig_interval_s": {
+    "pick": {"soil": 0.55, "rock": 0.55},
+    "shovel": {"soil": 0.35, "rock": 1.0}
+  },
+  "regrow_days": 3
+}

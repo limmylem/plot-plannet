@@ -1,0 +1,38 @@
+class_name Worlds
+extends RefCounted
+## The list of saved worlds.
+
+const SETTINGS_PATH: String = "res://data/saving.json"
+
+## Tests point this somewhere else, so they never touch real saves.
+static var root: String = "user://worlds"
+
+
+static func store_for(folder: String) -> SaveStore:
+	return SaveStore.new(root.path_join(folder), DataFile.load_dict(SETTINGS_PATH)["backups"])
+
+
+## An unused folder name for a new world.
+static func new_folder() -> String:
+	var number: int = 1
+	while DirAccess.dir_exists_absolute(root.path_join("world_%d" % number)):
+		number += 1
+	return "world_%d" % number
+
+
+## Every saved world, last played first: {"folder", "name", "seed", "saved_at"}.
+static func list() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	if not DirAccess.dir_exists_absolute(root):
+		return result
+	for folder: String in DirAccess.get_directories_at(root):
+		var summary: Dictionary = store_for(folder).read_summary()
+		if not summary.is_empty():
+			result.append({
+				"folder": folder,
+				"name": folder.capitalize(),
+				"seed": summary["info"].get("seed", "?"),
+				"saved_at": int(summary["saved_at"]),
+			})
+	result.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["saved_at"] > b["saved_at"])
+	return result

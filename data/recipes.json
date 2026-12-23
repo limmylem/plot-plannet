@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "hands": [
+    {"id": "stone_axe", "makes": 1, "needs": {"wood": 5, "stone": 5, "fibre": 3}},
+    {"id": "stone_pick", "makes": 1, "needs": {"wood": 5, "stone": 5, "fibre": 3}},
+    {"id": "stone_shovel", "makes": 1, "needs": {"wood": 5, "stone": 5, "fibre": 3}},
+    {"id": "torch", "makes": 2, "needs": {"wood": 2, "fibre": 2}}
+  ]
+}
