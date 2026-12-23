@@ -1,0 +1,56 @@
+{
+  "format": 1,
+  "name": "Verda",
+  "size_m": 8192,
+  "chunk_m": 64,
+  "sea_level_m": 0,
+  "bedrock_m": -128,
+  "sky_limit_m": 256,
+  "noise": {
+    "continent": {"wavelength_m": 2600, "octaves": 4},
+    "hills": {"wavelength_m": 420, "octaves": 4},
+    "mountain_area": {"wavelength_m": 1900, "octaves": 2},
+    "ridges": {"wavelength_m": 700, "octaves": 4, "ridged": true},
+    "temperature": {"wavelength_m": 2200, "octaves": 2},
+    "rainfall": {"wavelength_m": 1500, "octaves": 2},
+    "cave_a": {"wavelength_m": 90, "octaves": 1},
+    "cave_b": {"wavelength_m": 90, "octaves": 1},
+    "cavern": {"wavelength_m": 150, "octaves": 1}
+  },
+  "shape": {
+    "ocean_floor_m": -45,
+    "land_m": 13,
+    "land_from": -0.3,
+    "land_to": 0.0,
+    "center_bias": 0.35,
+    "center_radius_m": 1500,
+    "hill_height_m": 14,
+    "mountain_from": 0.12,
+    "mountain_to": 0.5,
+    "mountain_height_m": 120,
+    "edge_from_m": 3300,
+    "edge_floor_m": -60
+  },
+  "caves": {
+    "tunnel_width": 0.11,
+    "tunnel_scale_m": 30,
+    "cavern_threshold": 0.62,
+    "cavern_scale_m": 60,
+    "cavern_top_m": -40,
+    "floor_m": -118,
+    "closed_below_height_m": 3,
+    "open_above_height_m": 9
+  },
+  "border_blend_m": 24,
+  "biomes": [
+    {"id": "coast", "name": "Coast and islands", "color": "#E3CF93", "max_height_m": 3},
+    {"id": "mountains", "name": "Mountains", "color": "#8B8D8A", "min_height_m": 42},
+    {"id": "snow", "name": "Snow", "color": "#EAF1F5", "max_temperature": -0.2},
+    {"id": "jungle", "name": "Jungle", "color": "#3F8F3A", "min_temperature": 0.15, "min_rainfall": 0.0},
+    {"id": "desert", "name": "Desert", "color": "#E0B66A", "min_temperature": 0.15},
+    {"id": "swamp", "name": "Swamp", "color": "#6B7A45", "min_rainfall": 0.12, "max_height_m": 13},
+    {"id": "forest", "name": "Forest", "color": "#5A9A4A", "min_rainfall": 0.05},
+    {"id": "meadow", "name": "Meadow", "color": "#86BE59"}
+  ],
+  "start": {"biome": "meadow", "max_slope_m": 5, "search_radius_chunks": 40}
+}
