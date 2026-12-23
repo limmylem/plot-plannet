@@ -33,7 +33,8 @@ In Godot, choose **Editor > Manage Export Templates** and install the 4.7.2 temp
 tools\export_windows.bat
 ```
 
-The game is written to `exports\windows\PlotPlanet.exe`.
+The game is written to `exports\windows\`. Keep `PlotPlanet.exe` and the `.dll` file next to it
+together, because the terrain needs both.
 
 On a Mac:
 
@@ -44,3 +45,20 @@ GODOT=/Applications/Godot.app/Contents/MacOS/Godot tools/export_macos.sh
 The game is written to `exports/macos/PlotPlanet.zip`. It isn't signed with an Apple developer
 account, so another Mac blocks it the first time. Try to open it once, then go to
 **System Settings > Privacy & Security** and choose **Open Anyway**.
+
+## Check the speed on your computer
+
+This walks across the world by itself for 10 minutes, then shows the frame rate. On Windows, in a
+Command Prompt in the game's folder:
+
+```bat
+PlotPlanet.exe -- --walk-test
+```
+
+On a Mac, in Terminal in the app's folder:
+
+```bash
+open "Plot Planet.app" --args -- --walk-test
+```
+
+Use `--walk-test=1` for a one-minute version.

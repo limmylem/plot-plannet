@@ -44,10 +44,13 @@ void vertex() {
 }
 
 void fragment() {
-	// One normal per triangle gives the crisp low-poly look.
-	vec3 face = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
-	NORMAL = dot(face, VIEW) < 0.0 ? -face : face;
 	float up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y;
+	// One normal per triangle gives the crisp low-poly look. The slivers that
+	// join pieces of ground can face anywhere and would show as dark lines, so
+	// they keep the smooth normal.
+	vec3 face = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+	face = dot(face, VIEW) < 0.0 ? -face : face;
+	NORMAL = dot(face, NORMAL) > 0.9 ? face : NORMAL;
 
 	vec2 uv = world_position.xz / map_size + 0.5;
 	float side = blend_m / 3.0 / map_size;
