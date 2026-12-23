@@ -63,6 +63,7 @@ func _ready() -> void:
 	_crosshair.show()
 	is_loaded = true
 	player.is_active = true
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	loaded.emit()
 
 

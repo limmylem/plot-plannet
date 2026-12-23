@@ -10,7 +10,7 @@ computer.
 | Done when | Status |
 | --- | --- |
 | The same seed gives the same world twice | Passes, tested in code |
-| Walk in a straight line for 10 minutes at 60 FPS with no fall-through | WALK_RESULT |
+| Walk in a straight line for 10 minutes at 60 FPS with no fall-through | 2,610 m in 10 minutes with no fall-through and no frame over 17 ms, but without drawing anything. It took 4 straight legs, because cliffs, caves and sea block any longer line. **Frame rate with graphics on still needs a real graphics card** |
 | Digging works and stays after moving away and back | Passes, tested in code by going 700 m away and back |
 | The terrain add-on works in the exported `.exe` and Mac app | An exported Linux build passes the smoke test. The Windows and Mac exports include the add-on, but **haven't been run yet** |
 
