@@ -96,6 +96,7 @@ func _change_scene(path: String) -> void:
 ## Lets a script prove that an exported build works: "Plot Planet" -- --smoke-test
 func _run_smoke_test() -> void:
 	Worlds.root = SMOKE_ROOT
+	SaveStore.remove_folder(SMOKE_ROOT)
 	await _wait_frames()
 	var passed: bool = _is_showing(MAIN_MENU)
 	open_world(SMOKE_SEED, Worlds.new_folder())
@@ -124,7 +125,7 @@ func _run_smoke_test() -> void:
 		passed = not world.is_solid(hole + Vector3.DOWN * 0.3)
 		passed = passed and world_state.player(GameWorld.LOCAL_PLAYER).inventory.to_data() == before
 		world_folder = ""
-	SaveStore.remove_folder(SMOKE_ROOT.path_join("world_1"))
+	SaveStore.remove_folder(SMOKE_ROOT)
 	print("SMOKE TEST %s" % ("PASSED" if passed else "FAILED"))
 	quit(0 if passed else 1)
 
