@@ -9,6 +9,8 @@ const DROP_COUNT: int = 20
 var _slots: Array[ItemSlot] = []
 var _held: int = -1
 var _units: Label
+var _worn: ItemSlot
+var _worn_text: Label
 var _materials: VBoxContainer
 var _recipes: VBoxContainer
 
@@ -34,6 +36,16 @@ func setup(world: GameWorld) -> void:
 		grid.add_child(slot)
 		_slots.append(slot)
 	_add_label(middle, "Click two slots to swap them. Right-click to drop.", 18)
+	_add_label(middle, "On your back", 22)
+	var back: HBoxContainer = HBoxContainer.new()
+	back.add_theme_constant_override("separation", 12)
+	middle.add_child(back)
+	_worn = ItemSlot.new()
+	_worn.pressed.connect(_on_back_pressed)
+	back.add_child(_worn)
+	_worn_text = _add_label(back, "", 18)
+	_worn_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_worn_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 	var right: VBoxContainer = _add_panel(row, 440)
 	_add_label(right, "Make by hand", 28)
@@ -54,6 +66,16 @@ func refresh() -> void:
 	for i: int in _slots.size():
 		_slots[i].show_item(inventory.slots[i], _world.hud.icons, i == _held)
 
+	var worn: Dictionary = _me().worn
+	_worn.show_item(worn, _world.hud.icons, false)
+	if _held >= 0 and not inventory.slots[_held].is_empty() and Items.room_of(inventory.slots[_held]["id"]) > 0:
+		_worn_text.text = "Click here to wear it"
+	elif worn.is_empty():
+		_worn_text.text = "Click a bag from the design bench, then click here to wear it"
+	else:
+		_worn_text.text = "%s: %d more units. Click to take it off" % [
+			Items.name_of(worn["id"]), Items.room_of(worn["id"]),
+		]
 	_clear(_materials)
 	for id: String in Items.materials():
 		if inventory.count_of(id) > 0:
@@ -83,6 +105,14 @@ func _on_slot_input(event: InputEvent, index: int) -> void:
 			var from: int = _held
 			_held = -1
 			_world.answer(_world.ask("swap_slots", [from, index]))
+
+
+func _on_back_pressed() -> void:
+	var slot: int = _held
+	_held = -1
+	if slot >= 0 or not _me().worn.is_empty():
+		_world.answer(_world.ask("wear", [slot]))
+	refresh()
 
 
 func _drop_material(id: String) -> void:

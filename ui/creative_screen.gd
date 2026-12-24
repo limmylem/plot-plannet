@@ -58,6 +58,7 @@ func _show_controls(is_on: bool) -> void:
 		return
 	_add_label(_controls, "F: Fly     Shift: Faster     Space / Ctrl: Up / down", 18)
 	_add_group("Build it here, ready to use", ExampleBuilds.NAMES, "example")
+	_add_group("Take a ready-made item", ExampleItems.NAMES, "design")
 	_add_group("Time of day", TIMES, "time")
 	var places: Dictionary[String, String] = PLACES.duplicate()
 	for biome: Dictionary in _world.gen.biomes:
@@ -112,7 +113,7 @@ func _show_items() -> void:
 
 
 func _machines(is_device: bool) -> Array:
-	return Items.items().keys().filter(func(id: String) -> bool: return Device.is_device(id) == is_device)
+	return Items.items().keys().filter(func(id: String) -> bool: return Device.is_device(id) == is_device and not Items.is_design(id))
 
 
 # Returns true if it worked, as far as this computer can tell.

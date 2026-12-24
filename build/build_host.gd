@@ -189,6 +189,57 @@ func check_ground(center: Vector3, radius: float) -> void:
 	_let_fall(hanging)
 
 
+## Why a blueprint can't be built here, or "". Its cost comes later.
+func why_not_site(player_id: String, parts: Array) -> String:
+	var reason: String = _why_not_here(player_id, parts)
+	return reason if not reason.is_empty() else _why_not_fit(player_id, {}, parts)
+
+
+## Puts up parts of a blueprint, which are paid for already. They need ids. The
+## owner doesn't have to be near, but they must still be allowed to build there.
+func put_up(player_id: String, parts: Array) -> String:
+	var reason: String = _why_not_here(player_id, parts, false)
+	if reason.is_empty():
+		reason = _why_not_fit(player_id, {}, parts)
+	if not reason.is_empty():
+		return reason
+	_world.builds.make_solid_near(parts[0]["pos"])
+	var links: Dictionary = _world.builds.link(parts, {})
+	if not links["is_held"]:
+		return NOT_HELD
+	_raise([], parts, links)
+	return ""
+
+
+## Takes parts away for good, because something was made from them.
+func use_up(ids: Array[int]) -> void:
+	var neighbours: Dictionary[int, bool] = {}
+	for id: int in ids:
+		for number: int in _state.cables_at(id):
+			_state.set_cable(number, {})
+		for other: int in _state.welds[id]:
+			neighbours[other] = true
+	_state.change(ids, [])
+	for id: int in ids:
+		if _state.devices.has(id):
+			_state.set_device(id, null)
+	_let_fall(neighbours.keys())
+
+
+# Changes the parts, what holds them, and the machines among them.
+func _raise(gone: Array, new_parts: Array, links: Dictionary) -> void:
+	_state.change(gone, new_parts)
+	for i: int in new_parts.size():
+		_state.set_welds(new_parts[i]["id"], links["welds"][i], links["grounded"][i])
+	for id: int in gone:
+		if _state.devices.has(id):
+			_state.set_device(id, null)
+	for part: Dictionary in new_parts:
+		# What's only lifted back up still has its machines.
+		if Parts.is_device(part) and not _state.devices.has(part["id"]):
+			_state.set_device(part["id"], Device.new(part["id"], part["mat"]))
+
+
 func _turn_back(
 	player_id: String, from: Dictionary[String, Array], to: Dictionary[String, Array], what: String
 ) -> String:
@@ -292,15 +343,7 @@ func _do(
 		_state.set_cable(number, {})
 	for number: int in lifted:
 		_state.set_loose(number, {})
-	_state.change(ids.keys(), all_new)
-	for i: int in all_new.size():
-		_state.set_welds(all_new[i]["id"], links["welds"][i], links["grounded"][i])
-	for id: int in ids:
-		if _state.devices.has(id):
-			_state.set_device(id, null)
-	for part: Dictionary in added:
-		if Parts.is_device(part):
-			_state.set_device(part["id"], Device.new(part["id"], part["mat"]))
+	_raise(ids.keys(), all_new, links)
 	for number: int in step.laid:
 		_state.set_cable(number, step.laid[number])
 	step.removed = removed
@@ -414,12 +457,12 @@ func _pieces(parts: Array) -> Array[Array]:
 
 
 # Near enough, on land where this player may build, and not on the trader's.
-func _why_not_here(player_id: String, parts: Array) -> String:
+func _why_not_here(player_id: String, parts: Array, has_to_be_near: bool = true) -> String:
 	var eye: Vector3 = _world.eye_of(player_id)
 	for part: Dictionary in parts:
 		var box: AABB = Parts.bounds(part)
 		var nearest: Vector3 = eye.clamp(box.position, box.end)
-		if nearest.distance_to(eye) > float(_rules["host_reach_m"]):
+		if has_to_be_near and nearest.distance_to(eye) > float(_rules["host_reach_m"]):
 			return Host.TOO_FAR
 		if not _world.is_ground_editable(part["pos"], 8.0):
 			return Host.TOO_FAR

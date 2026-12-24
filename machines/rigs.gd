@@ -438,7 +438,7 @@ func _run_wheels(rig: Rig, delta: float) -> void:
 			break
 	var forward: Vector3 = Vector3.FORWARD
 	if seat > 0:
-		forward = Basis(_state.part_now(seat)["rot"]) * Vector3.FORWARD
+		forward = Basis(_state.part_now(seat)["rot"]) * Device.seat_in(_state.part_built(seat)["mat"]).basis * Vector3.FORWARD
 	else:
 		forward = rig.wheels[0].body.basis * rig.wheels[0].axle.cross(Vector3.UP)
 	var middle: float = 0.0

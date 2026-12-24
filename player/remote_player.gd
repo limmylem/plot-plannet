@@ -23,6 +23,9 @@ var _body: MeshInstance3D = MeshInstance3D.new()
 var _head: Node3D = Node3D.new()
 var _held: MeshInstance3D = MeshInstance3D.new()
 var _light: OmniLight3D = OmniLight3D.new()
+## The bag on their back, or "".
+var worn_id: String = ""
+var _worn: MeshInstance3D = MeshInstance3D.new()
 
 
 func _ready() -> void:
@@ -44,6 +47,8 @@ func _ready() -> void:
 	_held.position = DataFile.to_vector3(_look["hand_at"])
 	_held.rotation = Vector3(-0.9, 0.0, 0.0)
 	add_child(_held)
+	_worn.position = DataFile.to_vector3(ItemDesign.rules()["items"]["worn_on_back"])
+	add_child(_worn)
 	_light.position = _held.position + Vector3(0.0, 0.4, -0.3)
 	_light.hide()
 	add_child(_light)
@@ -61,7 +66,7 @@ func _process(delta: float) -> void:
 	var share: float = 1.0 - exp(-15.0 * delta)
 	var place: Transform3D = Transform3D.IDENTITY
 	if seat > 0:
-		place = world.builds.loose.place_of(seat)
+		place = world.builds.loose.seat_of(seat)
 	if place != Transform3D.IDENTITY:
 		position = Player.feet_in(place)
 		_to = position
@@ -79,7 +84,14 @@ func show_at(at: Vector3, yaw: float, pitch: float, crouched: bool, held_id: Str
 	_to_yaw = yaw
 	_pitch = pitch
 	is_crouched = crouched
-	if held_id != _held_id:
+	# News about a new design can come a moment after this.
+	if held_id != _held_id and (held_id.is_empty() or Items.exists(held_id)):
 		_held_id = held_id
 		_held.mesh = null if held_id.is_empty() else Drops.mesh_for(held_id)
 		PlayerTools.set_light(_light, held_id)
+
+
+## Shows this bag on their back, or none.
+func set_worn(id: String) -> void:
+	worn_id = id
+	_worn.mesh = DesignLook.worn_mesh(id) if Items.is_design(id) else null

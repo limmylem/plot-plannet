@@ -60,6 +60,19 @@ const REQUESTS: Dictionary[String, Array] = {
 	"trade_sell": [TYPE_STRING, TYPE_INT],
 	"trade_buy": [TYPE_STRING, TYPE_INT],
 	"creative": [TYPE_STRING, TYPE_STRING],
+	"save_print": [TYPE_ARRAY, TYPE_STRING, TYPE_STRING, TYPE_BOOL],
+	"forget_print": [TYPE_STRING],
+	"make_item": [TYPE_INT, TYPE_STRING, TYPE_STRING, TYPE_BOOL],
+	"copy_item": [TYPE_INT, TYPE_STRING],
+	"mend": [TYPE_INT, TYPE_INT],
+	"wear": [TYPE_INT],
+	"offer_print": [TYPE_STRING, TYPE_INT],
+	"buy_print": [TYPE_INT, TYPE_INT],
+	"import_print": [TYPE_PACKED_BYTE_ARRAY],
+	"picture": [TYPE_PACKED_BYTE_ARRAY],
+	"place_print": [TYPE_STRING, TYPE_VECTOR3, TYPE_QUATERNION],
+	"supply": [TYPE_INT],
+	"take_down": [TYPE_INT],
 }
 
 var building: BuildHost
@@ -68,6 +81,8 @@ var rigs: RigHost
 var logic: LogicHost
 var belts: Belts
 var creative: CreativeHost
+var library: LibraryHost
+var sites: SiteHost
 
 var _world: GameWorld
 var _state: WorldState
@@ -91,6 +106,8 @@ func _init(world: GameWorld) -> void:
 	logic = LogicHost.new(world)
 	belts = Belts.new(world)
 	creative = CreativeHost.new(world, self)
+	library = LibraryHost.new(world, self)
+	sites = SiteHost.new(world, self)
 	_rules = _state.gathering
 	_net = DataFile.load_dict(Session.DATA_PATH)
 	_patience = DataFile.load_dict(Market.DATA_PATH)["blocked_patience_s"]
@@ -116,10 +133,14 @@ func request_dig(player_id: String, center: Vector3) -> String:
 		return TOO_FAR
 	var player: PlayerState = _state.player(player_id)
 	var kind: String = Items.tool_kind(player.held_item())
-	if _state.is_creative:
+	var is_drill: bool = kind == "drill"
+	if _state.is_creative or is_drill:
 		kind = "pick"
 	if not _world.rules.can_dig_with(kind):
 		return NEEDS_DIGGER
+	var worn_out: String = "" if _state.is_creative else why_not_use(player.held_slot())
+	if not worn_out.is_empty():
+		return worn_out
 	var radius: float = _rules["dig_radius_m"]
 	if _world.gen.is_near_post(center.x, center.z):
 		return TRADERS_LAND
@@ -153,7 +174,9 @@ func request_dig(player_id: String, center: Vector3) -> String:
 		if not _state.is_creative:
 			return BACKPACK_FULL
 		units.clear()
-	start_wait(player_id, "dig", _world.rules.dig_interval(player.held_item(), center))
+	var seconds: float = _world.rules.dig_interval(player.held_item(), center)
+	start_wait(player_id, "dig", seconds)
+	_use(player, seconds)
 
 	for id: String in found:
 		if not units.has(id):
@@ -189,10 +212,14 @@ func request_chop(player_id: String, chunk: Vector2i, plant_id: int) -> String:
 		return BACKPACK_FULL
 	if is_too_soon(player_id, "chop"):
 		return TOO_FAST
-	start_wait(player_id, "chop", _rules["chop_interval_s"])
+	var has_axe: bool = Items.tool_kind(player.held_item()) == "axe"
+	if has_axe and not _state.is_creative and not why_not_use(player.held_slot()).is_empty():
+		return why_not_use(player.held_slot())
+	start_wait(player_id, "chop", Items.swing_of(player.held_item(), _rules["chop_interval_s"]))
+	if has_axe:
+		_use(player, 0.0)
 
 	var key: Vector3i = Vector3i(chunk.x, chunk.y, plant_id)
-	var has_axe: bool = Items.tool_kind(player.held_item()) == "axe"
 	var hits: float = _state.chops.get(key, 0.0) + (Items.speed_of(player.held_item()) if has_axe else float(_rules["hands_speed"]))
 	if hits < _rules["tree_hits_with_axe"]:
 		_state.set_chops(key, hits)
@@ -240,7 +267,7 @@ func request_pick_drop(player_id: String, number: int) -> String:
 	start_wait(player_id, "pick up", _rules["pick_up_interval_s"])
 	var inventory: Inventory = _state.player(player_id).inventory
 	var taken: int = mini(drop["count"], inventory.room_for(drop["id"]))
-	if taken <= 0 or not inventory.add(drop["id"], taken):
+	if taken <= 0 or not inventory.add(drop["id"], taken, drop.get("state", {})):
 		return BACKPACK_FULL
 	_state.set_drop_count(number, drop["count"] - taken)
 	return ""
@@ -267,7 +294,7 @@ func request_drop_slot(player_id: String, slot: int) -> String:
 	var taken: Dictionary = _state.player(player_id).inventory.take_slot(slot)
 	if taken.is_empty():
 		return NOT_POSSIBLE
-	_state.add_drop(taken["id"], taken["count"], at)
+	_state.add_drop(taken["id"], taken["count"], at, Inventory.state_in(taken))
 	return ""
 
 
@@ -290,6 +317,29 @@ func request_craft(player_id: String, recipe_id: String) -> String:
 	if not inventory.can_afford(_world.rules.recipes[recipe_id]["needs"]):
 		return "You don't have the materials"
 	return "" if inventory.craft(_world.rules.recipes[recipe_id]) else BACKPACK_FULL
+
+
+## Why something can't be used right now: it's worn out or its energy is used up.
+static func why_not_use(slot: Dictionary) -> String:
+	if slot.is_empty():
+		return ""
+	if Items.joules_of(slot["id"]) > 0.0 and Items.energy_in(slot) <= 0.0:
+		return "Its energy cells are empty. Charge it at a design bench"
+	if Items.uses_left(slot) <= 0.0:
+		return "It's worn out. Mend it at a design bench"
+	return ""
+
+
+# Wears down what's in hand a little, and for something with energy cells, uses
+# as much as its motors need for this long.
+func _use(player: PlayerState, seconds: float) -> void:
+	if _state.is_creative or player.held_slot().is_empty():
+		return
+	var info: Dictionary = Items.items()[player.held_item()]
+	if info.has("joules"):
+		player.inventory.use_up(player.selected_slot, "used", float(info["watts"]) * seconds)
+	if info.has("durability"):
+		player.inventory.use_up(player.selected_slot, "wear", 1.0)
 
 
 # Units of each material in the ground a scoop would take out. Every voxel counts
@@ -580,6 +630,62 @@ func request_wire(player_id: String, from: int, to: int, port: String) -> String
 
 func request_creative(player_id: String, what: String, which: String) -> String:
 	return creative.handle(player_id, what, which)
+
+
+func request_save_print(
+	player_id: String, ids: Array, name: String, about: String, locked: bool
+) -> String:
+	return library.save(player_id, ids, name, about, locked)
+
+
+func request_forget_print(player_id: String, id: String) -> String:
+	return library.forget(player_id, id)
+
+
+func request_make_item(
+	player_id: String, bench: int, name: String, about: String, locked: bool
+) -> String:
+	return library.make_item(player_id, bench, name, about, locked)
+
+
+func request_copy_item(player_id: String, bench: int, id: String) -> String:
+	return library.copy_item(player_id, bench, id)
+
+
+func request_mend(player_id: String, bench: int, slot: int) -> String:
+	return library.mend(player_id, bench, slot)
+
+
+func request_wear(player_id: String, slot: int) -> String:
+	return library.wear(player_id, slot)
+
+
+func request_offer_print(player_id: String, id: String, price: int) -> String:
+	return library.offer(player_id, id, price)
+
+
+func request_buy_print(player_id: String, number: int, price: int) -> String:
+	return library.buy(player_id, number, price)
+
+
+func request_import_print(player_id: String, bytes: PackedByteArray) -> String:
+	return library.bring_in(player_id, bytes)
+
+
+func request_picture(player_id: String, bytes: PackedByteArray) -> String:
+	return library.bring_picture(player_id, bytes)
+
+
+func request_place_print(player_id: String, id: String, pos: Vector3, rot: Quaternion) -> String:
+	return sites.place(player_id, id, pos, rot)
+
+
+func request_supply(player_id: String, number: int) -> String:
+	return sites.supply(player_id, number)
+
+
+func request_take_down(player_id: String, number: int) -> String:
+	return sites.take_down(player_id, number)
 
 
 func request_get_up(player_id: String) -> String:

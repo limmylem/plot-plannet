@@ -10,7 +10,7 @@ LOGS="$(mktemp -d)"
 trap 'rm -rf "$LOGS"' EXIT
 JOBS="${JOBS:-$(($(getconf _NPROCESSORS_ONLN) * 3 / 4))}"
 [ "$JOBS" -lt 1 ] && JOBS=1
-SLOW="res://tests/world/test_game_world.gd res://tests/world/test_gathering.gd res://tests/net/test_session.gd res://tests/plots/test_plots_in_world.gd res://tests/build/test_building.gd res://tests/machines/test_machines.gd res://tests/machines/test_moving.gd res://tests/machines/test_logic.gd"
+SLOW="res://tests/world/test_game_world.gd res://tests/world/test_gathering.gd res://tests/net/test_session.gd res://tests/plots/test_plots_in_world.gd res://tests/build/test_building.gd res://tests/machines/test_machines.gd res://tests/machines/test_moving.gd res://tests/machines/test_logic.gd res://tests/designs/test_designs_in_world.gd res://tests/designs/test_blueprints_in_world.gd"
 
 # The very first import crashes on exit with the terrain add-on, after its work is done.
 # A second pass is clean, so only a second failure counts.

@@ -1,5 +1,8 @@
 [gd_scene format=3]
 
+[ext_resource type="Script" path="res://ui/paint_screen.gd" id="m8_2"]
+[ext_resource type="Script" path="res://ui/print_screen.gd" id="m8_1"]
+[ext_resource type="Script" path="res://ui/bench_screen.gd" id="m8_0"]
 [ext_resource type="Script" path="res://world/game_world.gd" id="1"]
 [ext_resource type="Script" path="res://ui/hud.gd" id="2"]
 [ext_resource type="Script" path="res://ui/inventory_screen.gd" id="3"]
@@ -93,6 +96,33 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 color = Color(0.03, 0.06, 0.1, 0.55)
 script = ExtResource("creative_1")
+
+[node name="BenchScreen" type="ColorRect" parent="Screen"]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.03, 0.06, 0.1, 0.55)
+script = ExtResource("m8_0")
+
+[node name="PrintScreen" type="ColorRect" parent="Screen"]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.03, 0.06, 0.1, 0.55)
+script = ExtResource("m8_1")
+
+[node name="PaintScreen" type="ColorRect" parent="Screen"]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.03, 0.06, 0.1, 0.55)
+script = ExtResource("m8_2")
 
 [node name="LoadingScreen" type="ColorRect" parent="Screen"]
 unique_name_in_owner = true

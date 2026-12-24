@@ -26,6 +26,8 @@ var look_kinds: PackedVector2Array
 var pieces: Array[Array] = []
 
 var _kind: String
+## For a designed item, its id.
+var _pieces_of: String = ""
 var _size: Vector3
 var _corners: PackedVector3Array
 var _solid: Shape3D
@@ -64,6 +66,12 @@ func _init(
 	tris = mesh
 	if mesh.is_empty():
 		tris = Transform3D(Basis.from_scale(size), Vector3.ZERO) * ShapeSolids.triangles(kind, points)
+	if Items.is_design(item):
+		# As solid as its pieces, so that there's room under a table.
+		is_convex = false
+		tris = []
+		for piece: Dictionary in Items.items()[item]["parts"]:
+			tris.append_array(Parts.place_of(piece) * PartShape.of(piece).tris)
 	volume = ShapeSolids.volume(tris)
 	var seen: Dictionary[Vector3, bool] = {}
 	for corner: Vector3 in tris:
@@ -73,7 +81,9 @@ func _init(
 	for corner: Vector3 in _corners:
 		box = box.expand(corner)
 	look = tris
-	if not item.is_empty():
+	if Items.is_design(item):
+		_build_design(item)
+	elif not item.is_empty():
 		_build_machine(item)
 	elif mesh.is_empty() and kind in ["block", "wedge", "corner_wedge"]:
 		look = _bevelled(ShapeSolids.faces(kind))
@@ -118,6 +128,11 @@ func probes() -> Array[Shape3D]:
 	if _probes.is_empty():
 		if is_convex:
 			_probes.append(hull())
+		elif not _pieces_of.is_empty():
+			for piece: Dictionary in Items.items()[_pieces_of]["parts"]:
+				var solid_piece: ConvexPolygonShape3D = ConvexPolygonShape3D.new()
+				solid_piece.points = Parts.place_of(piece) * PartShape.of(piece).corners()
+				_probes.append(solid_piece)
 		else:
 			for i: int in range(0, tris.size(), 3):
 				var out: Vector3 = (tris[i + 2] - tris[i]).cross(tris[i + 1] - tris[i]).normalized()
@@ -147,6 +162,27 @@ func samples() -> PackedVector3Array:
 					seen[(a + (u * x + v * y) / count).snappedf(0.01)] = true
 		_samples = PackedVector3Array(seen.keys())
 	return _samples
+
+
+# A designed item looks like the parts it was made from.
+func _build_design(item: String) -> void:
+	_pieces_of = item
+	look = []
+	for piece: Dictionary in Items.items()[item]["parts"]:
+		var own: PartShape = PartShape.of(piece)
+		look.append_array(Parts.place_of(piece) * own.look)
+		if not own.look_colors.is_empty():
+			look_colors.append_array(own.look_colors)
+			look_kinds.append_array(own.look_kinds)
+			continue
+		var color: Color = Color.hex((int(piece["color"]) << 8) | 0xFF).srgb_to_linear()
+		var finish: String = "gloss" if piece["finish"] == "glass" else piece["finish"]
+		var kind: Vector2 = Vector2(
+			PartMeshes.GRAINS.find(Items.materials()[piece["mat"]]["grain"]), PartMeshes.FINISHES.find(finish)
+		)
+		for i: int in own.look.size():
+			look_colors.append(color)
+			look_kinds.append(kind)
 
 
 # Puts a machine's model together from its pieces, stretched to its size.

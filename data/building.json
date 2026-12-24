@@ -1,7 +1,7 @@
 {
  "format": 1,
  "units_per_m3": 20,
- "smallest_m": 0.05,
+ "smallest_m": 0.01,
  "largest_m": 8,
  "most_points": 24,
  "most_cuts": 16,
@@ -22,9 +22,12 @@
   0.25,
   0.1,
   0.05,
+  0.02,
   0
  ],
  "first_grid": 1,
+ "bench_grid_m": 0.05,
+ "bench_share": 0.2,
  "magnet_m": 0.5,
  "edge_pull": 0.35,
  "thin_m": 0.3,

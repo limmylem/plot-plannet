@@ -135,7 +135,7 @@ func leave(player_id: String) -> String:
 	var id: int = riders[player_id].seat
 	riders.erase(player_id)
 	var at: Vector3 = _world.state.player(player_id).position + Vector3.UP * 0.5
-	var place: Transform3D = _world.builds.loose.place_of(id)
+	var place: Transform3D = _world.builds.loose.seat_of(id)
 	if place != Transform3D.IDENTITY:
 		at = _way_out(place)
 	_world.sync.tell_seat(player_id, 0, at)
@@ -168,7 +168,7 @@ func follow_all() -> void:
 
 
 func follow(player_id: String) -> void:
-	var at: Vector3 = Player.feet_in(_world.builds.loose.place_of(riders[player_id].seat))
+	var at: Vector3 = Player.feet_in(_world.builds.loose.seat_of(riders[player_id].seat))
 	_world.state.player(player_id).position = at
 	Net.seat_at(player_id, at)
 

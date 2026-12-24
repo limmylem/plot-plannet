@@ -46,7 +46,7 @@ func _init(world: GameWorld, host: Host) -> void:
 
 ## Opens or closes a door, turns something on or off, or winds up a crank.
 func switch(player_id: String, id: int) -> String:
-	var reason: String = _why_not_use(player_id, id)
+	var reason: String = why_not_use(player_id, id)
 	if not reason.is_empty():
 		return reason
 	var device: Device = _builds.devices[id]
@@ -80,7 +80,7 @@ func switch(player_id: String, id: int) -> String:
 
 ## Lets visitors through a door, or helpers use another machine.
 func share(player_id: String, id: int, is_shared: bool) -> String:
-	var reason: String = _why_not_use(player_id, id)
+	var reason: String = why_not_use(player_id, id)
 	if reason.is_empty() and not _host.is_allowed(player_id, _builds.part_now(id)["pos"]):
 		reason = Host.NOT_ALLOWED
 	if reason.is_empty():
@@ -91,7 +91,7 @@ func share(player_id: String, id: int, is_shared: bool) -> String:
 
 ## Changes one setting of a machine, or the code of a keypad.
 func set_up(player_id: String, id: int, key: String, text: String) -> String:
-	var reason: String = _why_not_use(player_id, id)
+	var reason: String = why_not_use(player_id, id)
 	if not reason.is_empty():
 		return reason
 	var root: int = _builds.root_of(id)
@@ -110,7 +110,7 @@ func set_up(player_id: String, id: int, key: String, text: String) -> String:
 
 ## Types a code on a keypad. Anyone who can get there may try.
 func enter_code(player_id: String, id: int, code: String) -> String:
-	var reason: String = _why_not_use(player_id, id)
+	var reason: String = why_not_use(player_id, id)
 	if not reason.is_empty():
 		return reason
 	var device: Device = _builds.devices[id]
@@ -130,7 +130,7 @@ func enter_code(player_id: String, id: int, code: String) -> String:
 
 ## Moves something from the player's backpack into a machine.
 func put(player_id: String, id: int, what: String, count: int) -> String:
-	var reason: String = _why_not_use(player_id, id)
+	var reason: String = why_not_use(player_id, id)
 	if not reason.is_empty():
 		return reason
 	var device: Device = _builds.devices[id]
@@ -141,7 +141,7 @@ func put(player_id: String, id: int, what: String, count: int) -> String:
 
 ## Moves something from a machine into the player's backpack.
 func take(player_id: String, id: int, what: String, count: int) -> String:
-	var reason: String = _why_not_use(player_id, id)
+	var reason: String = why_not_use(player_id, id)
 	if not reason.is_empty():
 		return reason
 	var device: Device = _builds.devices[id]
@@ -154,7 +154,7 @@ func take(player_id: String, id: int, what: String, count: int) -> String:
 
 ## Tells a station to make something. The materials are taken right away.
 func make(player_id: String, id: int, recipe_id: String, count: int) -> String:
-	var reason: String = _why_not_use(player_id, id)
+	var reason: String = why_not_use(player_id, id)
 	if not reason.is_empty():
 		return reason
 	var device: Device = _builds.devices[id]
@@ -175,7 +175,7 @@ func make(player_id: String, id: int, recipe_id: String, count: int) -> String:
 
 ## Stops a job and gives back the materials for what wasn't made yet.
 func cancel(player_id: String, id: int, index: int) -> String:
-	var reason: String = _why_not_use(player_id, id)
+	var reason: String = why_not_use(player_id, id)
 	if not reason.is_empty():
 		return reason
 	var device: Device = _builds.devices[id]
@@ -196,12 +196,14 @@ func cancel(player_id: String, id: int, index: int) -> String:
 static func accepts(device: Device, what: String) -> bool:
 	if device.store == null or not Items.exists(what):
 		return false
+	if device.kind() == "bench":
+		return Items.joules_of(what) > 0.0
 	return device.kind() == "chest" or what in device.info().get("takes", [])
 
 
 ## Near enough and allowed. Visitors can use shared doors, and helpers can use
 ## everything that is shared.
-func _why_not_use(player_id: String, id: int) -> String:
+func why_not_use(player_id: String, id: int) -> String:
 	if not _builds.devices.has(id):
 		return Host.NOT_POSSIBLE
 	var part: Dictionary = _builds.part_now(id)
@@ -231,9 +233,12 @@ func _why_not_use(player_id: String, id: int) -> String:
 func _move(
 	id: int, from: Inventory, to: Inventory, what: String, count: int, no_room: String
 ) -> String:
+	if Items.exists(what) and not Items.is_material(what) and Items.stack_size(what) == 1:
+		count = mini(count, 1)
 	if not Items.exists(what) or count <= 0 or from.count_of(what) < count:
 		return Host.NOT_POSSIBLE
-	if not to.add(what, count):
+	# Tools with energy cells keep what's left in them. Those go one at a time.
+	if not to.add(what, count, from.state_of(what)):
 		return no_room
 	from.remove(what, count)
 	_builds.device_changed.emit(id)
@@ -410,6 +415,8 @@ func has_work(device: Device) -> bool:
 			)
 		"lamp", "conveyor":
 			return device.is_on
+		"bench":
+			return _empty_slot(device) >= 0
 	return false
 
 
@@ -432,6 +439,9 @@ func _work(device: Device, seconds: float) -> void:
 			device.store.add("oil", whole)
 		device.drops = fposmod(device.drops, 1.0)
 		return
+	if device.kind() == "bench":
+		_charge(device, float(device.info()["watts"]) * seconds)
+		return
 	if device.kind() != "station":
 		return
 	seconds *= device.speed
@@ -447,6 +457,27 @@ func _work(device: Device, seconds: float) -> void:
 		device.jobs[0]["left"] -= 1
 		if device.jobs[0]["left"] <= 0:
 			device.jobs.pop_front()
+
+
+static func is_charging(bench: Device) -> bool:
+	return _empty_slot(bench) >= 0
+
+
+# The first thing on a design bench whose energy cells aren't full, or -1.
+static func _empty_slot(bench: Device) -> int:
+	for i: int in bench.store.slots.size():
+		if bench.store.slots[i].get("used", 0.0) > 0.0:
+			return i
+	return -1
+
+
+func _charge(bench: Device, joules: float) -> void:
+	while joules > 0.0 and _empty_slot(bench) >= 0:
+		var slot: int = _empty_slot(bench)
+		var part: float = minf(joules, bench.store.slots[slot]["used"])
+		bench.store.use_up(slot, "used", -part)
+		joules -= part
+		_builds.device_changed.emit(bench.id)
 
 
 func _has_room_for_next(device: Device) -> bool:

@@ -133,6 +133,14 @@ func place_of(id: int) -> Transform3D:
 	return body.shown_now() * Parts.place_of(_state.part_built(id)) if body != null else Transform3D.IDENTITY
 
 
+## Where someone sits in this seat now. Transform3D.IDENTITY if it's gone.
+func seat_of(id: int) -> Transform3D:
+	var place: Transform3D = place_of(id)
+	if place == Transform3D.IDENTITY:
+		return place
+	return place * Device.seat_in(_state.part_built(id)["mat"])
+
+
 func body_of(number: int) -> LooseBuild:
 	return _bodies.get(number)
 

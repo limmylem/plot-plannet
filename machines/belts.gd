@@ -47,7 +47,7 @@ func _run(device: Device, part: Dictionary, seconds: float) -> void:
 			var drop: Dictionary = _world.state.drops[number]
 			if Vector3(drop["position"]).distance_to(end) < float(_data["reach_m"]) and MachineHost.accepts(into, drop["id"]):
 				var count: int = mini(drop["count"], into.store.room_for(drop["id"]))
-				if count > 0 and into.store.add(drop["id"], count):
+				if count > 0 and into.store.add(drop["id"], count, drop.get("state", {})):
 					_world.state.set_drop_count(number, int(drop["count"]) - count)
 					_builds.device_changed.emit(into.id)
 
@@ -68,8 +68,9 @@ func _run(device: Device, part: Dictionary, seconds: float) -> void:
 	var what: String = _first_in(from.store)
 	if not what.is_empty():
 		var count: int = mini(from.store.count_of(what), int(_data["bunch"]) if Items.is_material(what) else 1)
+		var state: Dictionary = from.store.state_of(what)
 		if from.store.remove(what, count):
-			_world.state.add_drop(what, count, start)
+			_world.state.add_drop(what, count, start, state)
 			_builds.device_changed.emit(from.id)
 
 

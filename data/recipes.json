@@ -28,6 +28,7 @@
     {"id": "vehicle_stand", "makes": 1, "seconds": 5, "needs": {"wood": 20, "iron": 4}},
     {"id": "lever", "makes": 1, "seconds": 2, "needs": {"wood": 2, "iron": 2}},
     {"id": "button", "makes": 1, "seconds": 2, "needs": {"iron": 1, "copper": 1}},
+    {"id": "design_bench", "makes": 1, "seconds": 10, "needs": {"wood": 60, "iron": 20}},
     {"id": "seat", "makes": 1, "seconds": 4, "needs": {"wood": 8, "fibre": 6}},
     {"id": "steering_wheel", "makes": 1, "seconds": 4, "needs": {"wood": 2, "iron": 4}}
   ],
@@ -64,6 +65,7 @@
     {"id": "screen", "makes": 1, "seconds": 8, "needs": {"glass": 4, "circuit_board": 1}},
     {"id": "antenna", "makes": 1, "seconds": 5, "needs": {"copper": 3, "circuit_board": 1}},
     {"id": "battery", "makes": 1, "seconds": 10, "needs": {"lithium": 3, "copper": 2, "plastic": 2}},
+    {"id": "energy_cell", "makes": 1, "seconds": 5, "needs": {"lithium": 1, "copper": 1, "plastic": 1}},
     {"id": "solar_panel", "makes": 1, "seconds": 12, "needs": {"glass": 6, "silicon": 4, "copper": 2}},
     {"id": "keypad", "makes": 1, "seconds": 5, "needs": {"iron": 2, "circuit_board": 1}},
     {"id": "sensor", "makes": 1, "seconds": 5, "needs": {"glass": 1, "circuit_board": 1}},

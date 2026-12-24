@@ -56,7 +56,15 @@ func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed("interact") and pick_up_target().is_empty():
 		var machine: int = looked_at_machine()
 		if machine > 0:
-			player.world.machine_screen.use(machine, Input.is_action_pressed("sprint"))
+			var device: Device = player.world.state.builds.devices.get(machine)
+			if device != null and device.kind() == "bench":
+				player.world.bench_screen.use(machine)
+			else:
+				player.world.machine_screen.use(machine, Input.is_action_pressed("sprint"))
+			return
+		if site_in_view() > 0:
+			var action: String = "take_down" if Input.is_action_pressed("sprint") else "supply"
+			player.world.answer(player.world.ask(action, [site_in_view()]))
 			return
 	if Input.is_action_pressed("interact") and _crank_wait <= 0.0:
 		_wind_up()
@@ -90,6 +98,12 @@ func _use_seated() -> void:
 		player.world.ask("get_up", [])
 
 
+## The blueprint being built that the player is looking at, or 0.
+func site_in_view() -> int:
+	var reach: float = ItemDesign.rules()["sites"]["reach_m"]
+	return player.world.site_view.site_in_view(player.eye_position(), -global_basis.z, reach)
+
+
 ## The id of the machine the player is looking at, or 0.
 func looked_at_machine() -> int:
 	var part: Dictionary = player.world.builds.part_from_hit(look_hit())
@@ -114,15 +128,21 @@ func use() -> String:
 	if _use_wait > 0.0:
 		return Host.TOO_FAST
 	var hit: Dictionary = look_hit()
+	var world: GameWorld = player.world
+	var info: Dictionary = Items.items().get(_held_item(), {})
+	if info.has("damage") and Plants.tree_from_hit(hit).is_empty():
+		# Nothing to hit, but it still swings.
+		_use_wait = info["swing_s"]
+		_swing = 0.0
+		return Host.NOT_POSSIBLE
 	if hit.is_empty():
 		return Host.TOO_FAR
-	var world: GameWorld = player.world
 	var tree: Dictionary = Plants.tree_from_hit(hit)
 	var reason: String = Host.NOT_POSSIBLE
 	var wait: float = 0.0
 	if not tree.is_empty():
 		reason = world.ask("chop", [tree["chunk"], tree["id"]])
-		wait = world.state.gathering["chop_interval_s"]
+		wait = Items.swing_of(_held_item(), world.state.gathering["chop_interval_s"])
 	elif hit["collider"] == world.terrain:
 		var kind: String = Items.tool_kind(_held_item())
 		if not world.rules.can_dig_with(kind) and not world.state.is_creative:

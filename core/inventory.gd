@@ -8,7 +8,8 @@ signal changed
 var max_units: int
 ## Material id to number of units.
 var materials: Dictionary[String, int] = {}
-## Each slot is empty ({}) or {"id": String, "count": int}.
+## Each slot is empty ({}) or {"id": String, "count": int}. Something that has been
+## used can also have "used" (joules out of its energy cells) and "wear" (uses).
 var slots: Array[Dictionary] = []
 
 
@@ -67,10 +68,33 @@ func room_for(id: String) -> int:
 	return room
 
 
-## Adds everything, or nothing if it doesn't all fit.
-func add(id: String, count: int) -> bool:
+## What sets the thing apart that "remove" would take next: how worn it is and
+## how much energy it used. {} if it's like new.
+func state_of(id: String) -> Dictionary:
+	for i: int in range(slots.size() - 1, -1, -1):
+		if slots[i].get("id", "") == id:
+			return state_in(slots[i])
+	return {}
+
+
+static func state_in(slot: Dictionary) -> Dictionary:
+	var state: Dictionary = slot.duplicate()
+	state.erase("id")
+	state.erase("count")
+	return state
+
+
+## Adds everything, or nothing if it doesn't all fit. Something used, with a state,
+## goes in a slot of its own.
+func add(id: String, count: int, state: Dictionary = {}) -> bool:
 	if not Items.exists(id) or count <= 0 or room_for(id) < count:
 		return false
+	if not state.is_empty() and count == 1 and not Items.is_material(id):
+		for i: int in slots.size():
+			if slots[i].is_empty():
+				slots[i] = {"id": id, "count": 1}.merged(state)
+				changed.emit()
+				return true
 	if Items.is_material(id):
 		materials[id] = materials.get(id, 0) + count
 	else:
@@ -107,6 +131,16 @@ func take_slot(index: int) -> Dictionary:
 	slots[index] = {}
 	changed.emit()
 	return taken
+
+
+## Uses up some of what's in a slot: "used" energy or "wear".
+func use_up(index: int, what: String, amount: float) -> void:
+	var slot: Dictionary = slots[index].duplicate()
+	slot[what] = maxf(float(slot.get(what, 0.0)) + amount, 0.0)
+	if slot[what] <= 0.0:
+		slot.erase(what)
+	slots[index] = slot
+	changed.emit()
 
 
 func swap_slots(a: int, b: int) -> bool:

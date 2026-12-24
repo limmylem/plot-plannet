@@ -135,6 +135,10 @@ func _show_target() -> void:
 	if machine > 0:
 		_hint.text = _describe_machine(machine)
 		return
+	var site: int = tools.site_in_view()
+	if site > 0:
+		_hint.text = _describe_site(site)
+		return
 	if Device.is_device(_world.state.player(GameWorld.LOCAL_PLAYER).held_item()):
 		_hint.text = "Left mouse: Place it"
 		return
@@ -164,6 +168,27 @@ func _describe_ride() -> String:
 	if not _world.state.builds.rigs.has(root):
 		return "E: Get up"
 	return "W A S D: Drive     Space: Brake     E: Get out"
+
+
+func _describe_site(number: int) -> String:
+	var site: Dictionary = _world.state.library.sites[number]
+	var left: int = Array(site["ids"]).count(0)
+	var lines: PackedStringArray = ["%s: %d of %d parts up" % [
+		_world.state.library.prints[site["print"]]["name"], site["ids"].size() - left, site["ids"].size(),
+	]]
+	if site["problem"] != "":
+		lines.append(site["problem"])
+	var needs: PackedStringArray = []
+	if not _world.state.is_creative:
+		var missing: Dictionary[String, int] = SiteHost.needs_left(_world.state.library, site)
+		for id: String in missing:
+			needs.append("%d %s" % [missing[id], Items.name_of(id).to_lower()])
+	if not needs.is_empty():
+		lines.append("Needs %s" % ", ".join(needs.slice(0, 6)) + (" and more" if needs.size() > 6 else ""))
+		lines.append("E: Put in what you have     Shift + E: Stop building it")
+	else:
+		lines.append("Shift + E: Stop building it")
+	return "\n".join(lines)
 
 
 func _describe_machine(id: int) -> String:

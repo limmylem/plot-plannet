@@ -10,7 +10,7 @@ const SPHERE_RINGS: int = 10
 static func triangles(kind: String, points: PackedVector2Array) -> PackedVector3Array:
 	var sides: int = Parts.rules()["round_sides"]
 	match kind:
-		"block", "wedge", "corner_wedge":
+		"block", "wedge", "corner_wedge", "blade":
 			return _from_faces(faces(kind))
 		"cylinder":
 			return _spin([Vector2(0, -0.5), Vector2(0.5, -0.5), Vector2(0.5, 0.5), Vector2(0, 0.5)], sides)
@@ -73,6 +73,20 @@ static func faces(kind: String) -> Array[PackedVector3Array]:
 			return [[a, b, c, d], [a, d, d + up, a + up], [b, a, a + up], [d, c, d + up], [c, b, a + up, d + up]]
 		"corner_wedge":
 			return [[a, b, c, d], [a, d, a + up], [b, a, a + up], [c, b, a + up], [d, c, a + up]]
+		"blade":
+			# Sharp on both sides, with a point at the top.
+			var around: Array[Vector3] = [Vector3(0.5, 0, 0), Vector3(0, 0, 0.5), Vector3(-0.5, 0, 0), Vector3(0, 0, -0.5)]
+			var low: Vector3 = Vector3.DOWN * 0.5
+			var high: Vector3 = Vector3.UP * 0.3
+			var result: Array[PackedVector3Array] = [[
+				around[0] + low, around[1] + low, around[2] + low, around[3] + low,
+			]]
+			for i: int in 4:
+				var from: Vector3 = around[i]
+				var to: Vector3 = around[(i + 1) % 4]
+				result.append([from + low, to + low, to + high, from + high])
+				result.append([from + high, to + high, Vector3.UP * 0.5])
+			return result
 	return [
 		[a, b, c, d], [a, d, d + up, a + up], [c, b, b + up, c + up], [b, a, a + up, b + up],
 		[d, c, c + up, d + up], [d + up, c + up, b + up, a + up],

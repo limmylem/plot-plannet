@@ -38,7 +38,7 @@ func _ready() -> void:
 	_check(_said.get("PLANTS", "") == plants, "sees plants picked before joining")
 	_check(_said.get("BUILDS", "") == builds, "sees what was built before joining")
 	_check(_world.state.builds.loose.size() == 1, "their cut let the platform fall")
-	_check(_said.get("AFTER", "") == builds_fingerprint(_world), "both agree on the builds after it")
+	_check(_said.get("AFTER", "") == builds_fingerprint(_world, false), "both agree on the builds after it")
 	var hole: Vector3 = str_to_var(_said.get("DUG", "Vector3(0, 0, 0)"))
 	_check(not _world.is_solid(hole), "the host sees the other player's hole")
 	var bag: Inventory = _other_player().inventory
@@ -48,7 +48,9 @@ func _ready() -> void:
 	var chest: Device = _world.state.builds.devices[machine_in(_world, "chest")]
 	_check(chest.store.count_of("stone") == 7, "the chest has what the other player put in")
 	_check(_world.host.machines.total["used"] > 1.0, "their cranking gave the lamp power")
-	_check(_other_player().money == 98000, "both agree on the money")
+	_check(_other_player().money == 97500, "both agree on the money")
+	_check(_world.state.player(GameWorld.LOCAL_PLAYER).money == 100500, "the host was paid for the blueprint")
+	_check(_world.state.library.sites.is_empty(), "the other player's blueprint was built")
 	_check(_world.state.land.owner_of(_plot) == GameWorld.LOCAL_PLAYER, "the plot is still the host's")
 	_check(await _until(func() -> bool: return Net.peers.is_empty()), "the host notices them leave")
 
@@ -85,11 +87,15 @@ static func ground_fingerprint(world: GameWorld) -> String:
 	return str(hash(values))
 
 
-## Every part, what it's welded to, and what has come loose.
-static func builds_fingerprint(world: GameWorld) -> String:
+## Every part and what has come loose. What it's welded to only counts right after
+## joining, because later on just the host keeps track of that.
+static func builds_fingerprint(world: GameWorld, has_welds: bool = true) -> String:
 	var lines: PackedStringArray = []
 	var builds: BuildState = world.state.builds
 	for id: int in builds.parts:
+		if not has_welds:
+			lines.append(var_to_str(builds.parts[id]))
+			continue
 		var welds: Array = Array(builds.welds[id])
 		welds.sort()
 		lines.append("%s %s %s" % [var_to_str(builds.parts[id]), welds, builds.grounded.has(id)])
@@ -156,12 +162,46 @@ func _set_up_machines() -> void:
 			"pos": floor_at + places[item] + Vector3.UP * (0.5 + size.y / 2.0), "finish": "matte",
 		}]])
 		_check(reason.is_empty(), "places a %s %s" % [item, reason])
+	_share_designs(floor_at)
 	bag.add("copper_wire", 10)
 	_world.host._ready_at.clear()
 	var refusal: String = _world.host.handle(
 		GameWorld.LOCAL_PLAYER, "cable", [machine_in(_world, "hand_crank"), machine_in(_world, "lamp")]
 	)
 	_check(refusal.is_empty(), "joins them with a cable %s" % refusal)
+
+
+# A chair and a sign with a picture on the floor, a bag on the host's back, and a
+# blueprint for sale.
+func _share_designs(floor_at: Vector3) -> void:
+	var me: String = GameWorld.LOCAL_PLAYER
+	var bag: Inventory = _world.state.player(me).inventory
+	var pixels: PackedByteArray = []
+	pixels.resize(Pictures.PIXELS)
+	Pictures.write(pixels, Vector2i(20, 90), "Hello", 60, 23)
+	_check(_world.host.handle(me, "picture", [Pictures.pack(pixels)]).is_empty(), "paints a picture")
+	for id: String in ["chair", "backpack"]:
+		var design: Dictionary = ExampleItems.print_of(id)
+		_world.state.library.add(design)
+		_world.state.library.set_owned(me, design["id"], true)
+		bag.add(design["id"], 1)
+	var worn: String = ExampleItems.print_of("backpack")["id"]
+	for i: int in bag.slots.size():
+		if bag.slots[i].get("id", "") == worn:
+			_check(_world.host.handle(me, "wear", [i]).is_empty(), "wears a bag")
+	var chair: String = ExampleItems.print_of("chair")["id"]
+	var size: Vector3 = DataFile.to_vector3(Device.info_of(chair)["size"])
+	_world.host._ready_at.clear()
+	var reason: String = _world.host.handle(me, "build", [[], [{
+		"shape": Parts.DEVICE, "mat": chair, "size": size, "rot": Quaternion.IDENTITY, "color": 0,
+		"pos": floor_at + Vector3(0, 0.5 + size.y / 2.0, -1), "finish": "matte",
+	}, {
+		"shape": "block", "mat": "wood", "size": Vector3.ONE * 0.4, "rot": Quaternion.IDENTITY,
+		"color": 0xFFFFFF, "pos": floor_at + Vector3(0, 0.7, -0.2), "finish": "matte",
+		"paints": [{"face": Vector3.BACK, "up": Vector3.UP, "depth": 0.2, "pic": Pictures.id_of(pixels)}],
+	}]])
+	_check(reason.is_empty(), "places a designed chair and a sign %s" % reason)
+	_check(_world.host.handle(me, "offer_print", [worn, 500]).is_empty(), "offers a blueprint")
 
 
 ## The id of the machine made from this item, or 0.

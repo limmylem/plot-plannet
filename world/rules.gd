@@ -42,7 +42,11 @@ func recipes_for(station: String) -> Array[Dictionary]:
 ## Seconds between scoops, which depends on the tool and the ground.
 func dig_interval(tool_id: String, center: Vector3) -> float:
 	var is_soil: bool = depth_of(center) < gathering["soil_depth_m"]
-	var seconds: float = gathering["dig_interval_s"][Items.tool_kind(tool_id)]["soil" if is_soil else "rock"]
+	# In creative mode bare hands dig like a stone pick.
+	var kind: String = Items.tool_kind(tool_id) if can_dig_with(Items.tool_kind(tool_id)) else "pick"
+	var seconds: float = gathering["dig_interval_s"][kind]["soil" if is_soil else "rock"]
+	if kind != Items.tool_kind(tool_id):
+		return seconds
 	return seconds / Items.speed_of(tool_id)
 
 

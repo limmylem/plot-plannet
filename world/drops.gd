@@ -106,6 +106,8 @@ static func _small(parts: Array, size: Vector3) -> Array:
 
 ## A tool looks like itself. A material is a small block of its colour.
 static func mesh_for(id: String) -> ArrayMesh:
+	if Items.is_design(id):
+		return DesignLook.held_mesh(id)
 	if not _meshes.has(id):
 		var parts: Array = [{
 			"shape": "box", "size": [SIZE_M, SIZE_M, SIZE_M], "at": [0, 0, 0],

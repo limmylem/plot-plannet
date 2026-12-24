@@ -120,7 +120,7 @@ func action_for(id: int) -> String:
 			return "Put it back" if _builds.rigs.has(root) else "Let it move"
 		"wheel", "sensor", "logic", "conveyor":
 			return "Open %s" % Items.name_of(device.item).to_lower()
-		"station", "chest", "coal", "pump", "battery", "sun", "wind", "water":
+		"station", "chest", "coal", "pump", "battery", "sun", "wind", "water", "bench":
 			return "Open %s" % Items.name_of(device.item).to_lower()
 	return ""
 
@@ -145,6 +145,8 @@ func status_of(id: int) -> String:
 			]
 		"crank", "sun", "wind", "water", "coal":
 			return "Makes %d W, and %d W is used here" % [device.network[0], device.network[1]]
+		"bench":
+			return "Charging" if device.power > 0.0 and MachineHost.is_charging(device) else "Build on top of it, then press E"
 		"station":
 			return "Working" if not device.jobs.is_empty() else "Nothing to do"
 		"steering":

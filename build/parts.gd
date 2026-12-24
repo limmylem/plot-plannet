@@ -5,7 +5,8 @@ extends RefCounted
 ## {"id", "shape", "mat", "size": Vector3, "pos": Vector3, "rot": Quaternion,
 ## "color": 0xRRGGBB, "finish", "cost": units}, and for some also "points" (a
 ## drawn outline), "cuts" (holes, as {"shape", "size", "pos", "rot"} seen from the
-## part) and "mesh" (what is left of the part after its cuts).
+## part), "mesh" (what is left of the part after its cuts) and "paints" (pictures
+## on its flat sides, see Pictures).
 ##
 ## A machine is a part too, with the shape "device". Its "mat" is the item it's
 ## made from, and it costs one of those. What it does is kept in a Device.
@@ -180,6 +181,12 @@ static func _clean_part(raw: Variant, scene: Node) -> Dictionary:
 			return {}
 		part["mesh"] = mesh
 	part["cost"] = cost_of(part)
+	if raw.has("paints"):
+		var paints: Variant = Pictures.clean(raw["paints"], part)
+		if paints == null:
+			return {}
+		if not paints.is_empty():
+			part["paints"] = paints
 	return part
 
 
@@ -225,6 +232,16 @@ static func mirrored(part: Dictionary, axis: int, at: float) -> Dictionary:
 			var mesh: PackedVector3Array = Transform3D(own, Vector3.ZERO) * part["mesh"]
 			mesh.reverse()
 			result["mesh"] = mesh
+	if part.has("paints"):
+		# A picture stays readable, only its place is mirrored.
+		var side: Basis = _own_mirror(part["shape"])
+		var paints: Array[Dictionary] = []
+		for paint: Dictionary in part["paints"]:
+			var moved_paint: Dictionary = paint.duplicate()
+			moved_paint["face"] = side * Vector3(paint["face"])
+			moved_paint["up"] = side * Vector3(paint["up"])
+			paints.append(moved_paint)
+		result["paints"] = paints
 	return result
 
 

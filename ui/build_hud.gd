@@ -7,7 +7,7 @@ const REFRESH_SECONDS: float = 0.1
 const KEYS: String = (
 	"Left / right mouse: Place / remove     Wheel: Size     Q: Other side     R T Y: Turn (Shift: back)\n"
 	+ "1-9: Shape     P: Shapes, materials, paint     G: Grid     C: Cut a hole     M: Mirror     F: Fly (Space / Ctrl)\n"
-	+ "X: Select     Ctrl+C / V: Copy / paste     Ctrl+Z / Y: Undo / redo     L: Cable, signal wire     B: Close"
+	+ "X: Select     Ctrl+C / V: Copy / paste     Ctrl+Z / Y: Undo / redo     L: Cable, signal wire     K: Blueprints     B: Close"
 )
 
 var _world: GameWorld
@@ -90,7 +90,7 @@ func _describe(tools: BuildTools) -> String:
 			line += ": %s  %s m" % [Parts.name_of(tools.draft), " × ".join(sides)]
 		BuildTools.Tool.SELECT:
 			line += ": click two corners" if tools.selected.is_empty() else (
-				": %d parts. Ctrl+C copies, right mouse removes" % tools.selected.size()
+				": %d parts. Ctrl+C copies, K saves a blueprint, right mouse removes" % tools.selected.size()
 			)
 		BuildTools.Tool.CABLE:
 			if tools.cable_wire() > 0:
@@ -110,11 +110,15 @@ func _describe(tools: BuildTools) -> String:
 				)
 			else:
 				line += ": click where the signal starts, then where it goes. Right mouse takes a wire away"
+		BuildTools.Tool.PRINT:
+			line += ": click where it should go"
+		BuildTools.Tool.PICTURE:
+			line += ": click a flat side to paint on it"
 		BuildTools.Tool.PAINT:
 			line += ": %s, %s" % [
 				Items.name_of(tools.draft["mat"]), Parts.rules()["finishes"][tools.draft["finish"]].to_lower(),
 			]
-	line += "     Grid: %s" % ("off" if tools.grid <= 0.0 else "%s m" % String.num(tools.grid, 2))
+	line += "     Grid: %s" % ("off" if tools.grid <= 0.0 else "%s m" % String.num(tools.step_now(), 2))
 	line += "     Turn: %s" % ("free" if tools.turn_step <= 0.0 else "%d°" % roundi(tools.turn_step))
 	if tools.is_mirrored():
 		line += "     Mirror on"

@@ -96,7 +96,7 @@ func set_seat(id: int, stand_at: Vector3) -> void:
 		return
 	if world.build_tools.is_on:
 		world.build_tools.set_on(false)
-	_seat_yaw = world.builds.loose.place_of(id).basis.get_euler().y
+	_seat_yaw = world.builds.loose.seat_of(id).basis.get_euler().y
 	rotation.y = _seat_yaw
 	_camera.rotation.x = 0.0
 	_follow_seat()
@@ -104,7 +104,7 @@ func set_seat(id: int, stand_at: Vector3) -> void:
 
 # The view turns along with the seat, but stays level.
 func _follow_seat() -> void:
-	var place: Transform3D = world.builds.loose.place_of(seat)
+	var place: Transform3D = world.builds.loose.seat_of(seat)
 	if place == Transform3D.IDENTITY:
 		return
 	position = feet_in(place)

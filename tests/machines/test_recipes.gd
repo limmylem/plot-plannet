@@ -54,7 +54,7 @@ func test_everything_can_be_made_starting_with_nothing() -> void:
 	for id: String in Items.materials():
 		assert_true(have.has(id), "%s can be found or made" % id)
 	for id: String in Items.items():
-		if id != "claim_flag":
+		if id != "claim_flag" and not Items.is_design(id):
 			assert_true(have.has(id), "%s can be made" % id)
 
 

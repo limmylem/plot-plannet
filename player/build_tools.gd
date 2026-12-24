@@ -5,9 +5,9 @@ extends Node3D
 
 signal changed
 
-enum Tool { PLACE, PAINT, CUT, SELECT, PASTE, CABLE, WIRE }
+enum Tool { PLACE, PAINT, CUT, SELECT, PASTE, CABLE, WIRE, PRINT, PICTURE }
 
-const TOOL_NAMES: Array[String] = ["Place", "Paint", "Cut a hole", "Select", "Paste", "Power cable", "Signal wire"]
+const TOOL_NAMES: Array[String] = ["Place", "Paint", "Cut a hole", "Select", "Paste", "Power cable", "Signal wire", "Blueprint", "Picture"]
 const GOOD: Color = Color(0.45, 0.95, 0.6, 0.45)
 const BAD: Color = Color(1.0, 0.35, 0.3, 0.45)
 const HOLE: Color = Color(1.0, 0.75, 0.2, 0.4)
@@ -30,11 +30,19 @@ var problem: String = ""
 ## The parts the next click would add, and the ids it would take away.
 var plan: Array[Dictionary] = []
 var plan_gone: Array[int] = []
+## True while looking at a design bench, where everything is smaller.
+var is_at_bench: bool = false
 
 var _world: GameWorld
 var _rules: Dictionary
 var _turn: Quaternion = Quaternion.IDENTITY
 var _copied: Array[Dictionary] = []
+## The blueprint being placed, where it would stand, and a block of its size.
+var _print: Dictionary = {}
+var _print_pos: Vector3
+var _print_rot: Quaternion = Quaternion.IDENTITY
+var _print_box: Dictionary = {}
+var _shown_print: String = ""
 var _outlines: Dictionary[String, PackedVector2Array] = {}
 ## The mirror: {"axis", "at"}, or {} if it's off.
 var _mirror: Dictionary = {}
@@ -147,11 +155,54 @@ func _leave_machine() -> void:
 		draft = _before_machine
 
 
+## Starts placing a blueprint.
+func start_print(id: String) -> void:
+	if not is_on:
+		set_on(true)
+	_print = _world.state.library.prints[id]
+	_print_box = {
+		"shape": "block", "size": ItemDesign.box_of(_print["parts"]).size, "pos": Vector3.ZERO,
+		"rot": Quaternion.IDENTITY,
+	}
+	_turn = Quaternion.IDENTITY
+	set_tool(Tool.PRINT)
+
+
+## Grid steps where the player looks. On a design bench they're smaller.
+func step_now() -> float:
+	return minf(grid, _rules["bench_grid_m"]) if is_at_bench else grid
+
+
+func _is_near_bench() -> bool:
+	for id: int in _world.state.builds.devices:
+		if _world.state.builds.devices[id].kind() == "bench":
+			var part: Dictionary = _world.state.builds.parts.get(id, {})
+			if not part.is_empty() and Vector3(part["pos"]).distance_to(_world.player.position) < 4.0:
+				return true
+	return false
+
+
+# True if there's a design bench under what the player looks at.
+func _is_above_bench(target: Dictionary) -> bool:
+	if target.is_empty():
+		return false
+	var high: float = ItemDesign.rules()["bench_height_m"]
+	var under: AABB = AABB(Vector3(_aim["position"]) + Vector3.DOWN * high, Vector3(0.01, high, 0.01))
+	for id: int in _world.state.builds.parts_in(under):
+		var device: Device = _world.state.builds.devices.get(id)
+		if device != null and device.kind() == "bench":
+			return true
+	return false
+
+
 ## Starts with the size this shape usually has.
 func choose_shape(shape: String) -> void:
 	_leave_machine()
 	draft["shape"] = shape
 	draft["size"] = DataFile.to_vector3(Parts.shapes()[shape]["size"])
+	if _is_near_bench() and not Parts.shapes()[shape].has("part"):
+		draft["size"] = (Vector3(draft["size"]) * float(_rules["bench_share"])).snappedf(0.05).max(Vector3.ONE * 0.05)
+	draft.erase("paints")
 	draft.erase("cuts")
 	draft.erase("mesh")
 	draft.erase("points")
@@ -309,7 +360,14 @@ func aim() -> void:
 		problem = "Look at the ground or a part"
 		return
 	var target: Dictionary = aimed_part()
+	is_at_bench = _is_above_bench(target)
 	match tool:
+		Tool.PRINT:
+			_plan_print(target)
+			return
+		Tool.PICTURE:
+			problem = why_not_picture(target)
+			return
 		Tool.PLACE:
 			var part: Dictionary = draft.duplicate()
 			part["rot"] = _turn
@@ -365,6 +423,18 @@ func click() -> String:
 		return _click_cable()
 	if _aim.is_empty():
 		return problem
+	if tool == Tool.PRINT:
+		var answer: String = _world.ask("place_print", [_print["id"], _print_pos, _print_rot])
+		if answer.is_empty():
+			set_on(false)
+			_world.hud.show_message(
+				"It builds itself" if _world.state.is_creative else "Look at it and press E to put in materials"
+			)
+		return answer
+	if tool == Tool.PICTURE:
+		if problem.is_empty():
+			_open_picture()
+		return problem
 	if plan.is_empty():
 		return "Look at a part first"
 	if not aimed_part().is_empty() and _world.state.builds.rigs.has(_world.state.builds.root_of(aimed_part()["id"])):
@@ -411,14 +481,15 @@ func resize(steps: int) -> void:
 		return
 	if tool != Tool.PLACE and tool != Tool.CUT:
 		return
-	var step: float = maxf(grid, _rules["smallest_m"])
+	var step: float = step_now() if grid > 0.0 else 0.05
 	var size: Vector3 = draft["size"]
 	# To the next full step, so sizes stay round. The nudge is for steps that
 	# aren't exact on a computer.
 	var next: float = (
 		floorf(size[side] / step + 0.001) + 1.0 if steps > 0 else ceilf(size[side] / step - 0.001) - 1.0
 	) * step
-	var smallest: float = _rules["smallest_m"]
+	# One step at least, but what starts thinner, like a blade, can stay so.
+	var smallest: float = minf(clampf(step, _rules["smallest_m"], 0.05), size[side])
 	var largest: float = _rules["largest_m"]
 	if Parts.is_device(draft):
 		var limits: Array[Vector3] = Parts.device_limits(draft["mat"])
@@ -551,7 +622,7 @@ func _spot_for(parts: Array[Dictionary], target: Dictionary, guide: Dictionary) 
 	_grid_frame = frame
 	_grid_axis = axis
 	_grid_at = at
-	if grid <= 0.0:
+	if step_now() <= 0.0:
 		return spot
 
 	# From here on everything is seen from what it's built against.
@@ -569,10 +640,20 @@ func _spot_for(parts: Array[Dictionary], target: Dictionary, guide: Dictionary) 
 		if Parts.is_joint(guide):
 			origin = _box_in(frame, guide).get_center() - size * 0.5
 			near.erase(_box_in(frame, guide))
-		elif parts.size() == 1 and Parts.is_device(parts[0]):
+		elif parts.size() == 1 and (
+			Parts.is_device(parts[0]) or (is_at_bench and guide.get("mat", "") != "design_bench")
+		):
 			middle = _box_in(frame, guide).get_center() - size * 0.5
 	for i: int in 3:
-		if i != axis:
+		if i == axis:
+			continue
+		# On something as thin as a grip, only the middle makes sense.
+		var is_thin: bool = is_at_bench and middle != Vector3.INF and (
+			_box_in(frame, guide).size[i] <= step_now() * 2.0 + 0.001
+		)
+		if is_thin and absf(middle[i] - from[i]) <= 0.1:
+			from[i] = middle[i]
+		else:
 			from[i] = _lock(from[i], size, i, origin[i], near, middle[i])
 	if not is_flat:
 		# On a slope, follow the surface to the new place.
@@ -589,8 +670,8 @@ func _lock(
 	from: float, whole: Vector3, axis: int, origin: float, near: Array[AABB], middle: float = INF
 ) -> float:
 	var size: float = whole[axis]
-	var magnet: float = minf(_rules["magnet_m"], maxf(grid, 0.1))
-	var best: float = snappedf(from - origin, grid) + origin
+	var magnet: float = minf(_rules["magnet_m"], maxf(step_now(), 0.1))
+	var best: float = snappedf(from - origin, step_now()) + origin
 	var best_cost: float = absf(best - from) + _notch(best, whole, axis, near)
 	if absf(middle - from) <= magnet and absf(middle - from) * float(_rules["edge_pull"]) < best_cost:
 		best = middle
@@ -642,8 +723,8 @@ func _lock_to_ground(
 	if absf(best - from[axis]) <= float(_rules["level_m"]):
 		return best
 	if facing > 0.0:
-		return floorf((from[axis] - origin) / grid + 0.01) * grid + origin
-	return ceilf((from[axis] + size[axis] - origin) / grid - 0.01) * grid - size[axis] + origin
+		return floorf((from[axis] - origin) / step_now() + 0.01) * step_now() + origin
+	return ceilf((from[axis] + size[axis] - origin) / step_now() - 0.01) * step_now() - size[axis] + origin
 
 
 # The parts beside this box that are turned the same way, seen from the frame.
@@ -660,7 +741,7 @@ func _boxes_beside(frame: Basis, area: AABB, guide: Dictionary) -> Array[AABB]:
 		if id == int(guide.get("on", 0)) or not _is_lined_up(frame, Basis(part["rot"])):
 			continue
 		var box: AABB = _box_in(frame, part)
-		if box.get_longest_axis_size() >= 0.5 and box.intersects(area):
+		if box.get_longest_axis_size() >= (0.04 if is_at_bench else 0.5) and box.intersects(area):
 			result.append(box)
 	return result
 
@@ -762,6 +843,73 @@ func _plan_cut(target: Dictionary) -> void:
 	plan_gone = [target["id"]]
 	hole["cost"] = 0
 	_shown_hole = hole
+
+
+# Where the blueprint would stand. Its outer box locks in like one big block.
+func _plan_print(target: Dictionary) -> void:
+	var guide: Dictionary = _guide_for([_print_box], target)
+	_print_rot = _turn_along(guide)
+	var box: Dictionary = _print_box.duplicate()
+	box["rot"] = _print_rot
+	_print_pos = _spot_for([box], target, guide)
+	if _since_check < CHECK_SECONDS * 2.0:
+		return
+	_since_check = 0.0
+	problem = _world.why_not_build_at(Transform3D(Basis(_print_rot), _print_pos) * PartShape.of(_print_box).box)
+	# Checking what touches what takes too long for something large. The Host does
+	# it when it's placed.
+	if problem.is_empty() and _print["parts"].size() <= 150:
+		var tried: Array[Dictionary] = Library.placed(_print, _print_pos, _print_rot)
+		for i: int in tried.size():
+			tried[i]["id"] = Builds.TRIAL_ID - i
+			if int(tried[i].get("on", 0)) < 0:
+				tried[i]["on"] = Builds.TRIAL_ID + 1 + int(tried[i]["on"])
+		if not _world.builds.link(tried, {})["is_held"]:
+			problem = BuildHost.NOT_HELD
+
+
+## Why a picture can't go where the player looks, or "".
+func why_not_picture(target: Dictionary) -> String:
+	if target.is_empty():
+		return "Look at a flat side of a part"
+	if Parts.is_device(target):
+		return OWN_LOOK
+	if _is_loose(target):
+		return "That part is loose"
+	if not picture_side(target)["is_large"]:
+		return "That side is too small for a picture"
+	return _world.why_not_build_at(Parts.bounds(target))
+
+
+## The flat side that the player looks at: {"face", "depth", "up", "size",
+## "is_large"}, seen from the part.
+func picture_side(target: Dictionary) -> Dictionary:
+	var place: Transform3D = Parts.place_of(target)
+	var face: Vector3 = (place.basis.inverse() * Vector3(_aim["normal"])).normalized()
+	var depth: float = (place.affine_inverse() * Vector3(_aim["position"])).dot(face)
+	# The top of the picture points up, or on a floor, away from the player.
+	var wanted: Vector3 = Vector3.UP
+	if absf(_aim["normal"].y) > 0.9:
+		wanted = -_world.player.global_basis.z * signf(_aim["normal"].y)
+	var local: Vector3 = place.basis.inverse() * wanted
+	var up: Vector3 = Vector3.ZERO
+	for axis: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.UP, Vector3.DOWN, Vector3.BACK, Vector3.FORWARD]:
+		var flat: Vector3 = axis.slide(face)
+		if flat.length() > 0.3 and flat.normalized().dot(local) > up.dot(local) + 0.001:
+			up = flat.normalized()
+	var tris: PackedVector3Array = Pictures.face_tris(target, face, depth)
+	if up == Vector3.ZERO or tris.is_empty():
+		return {"is_large": false}
+	var size: Vector2 = Pictures.frame_of(tris, face, up)["size"]
+	return {
+		"face": face, "depth": depth, "up": up, "size": size,
+		"is_large": minf(size.x, size.y) >= float(ItemDesign.rules()["pictures"]["smallest_face_m"]) - 0.001,
+	}
+
+
+func _open_picture() -> void:
+	var target: Dictionary = aimed_part()
+	_world.paint_screen.start(target, picture_side(target))
 
 
 func _plan_with_mirror(parts: Array[Dictionary]) -> void:
@@ -1062,6 +1210,18 @@ func _on_built(removed: Array, _added: Array) -> void:
 # --- What it looks like ---
 
 
+func _show_print() -> void:
+	for mark: MeshInstance3D in [_side_mark, _mirror_mark, _box_mark]:
+		mark.hide()
+	_ghost.visible = not _aim.is_empty()
+	if _shown_print != _print["id"]:
+		_shown_print = _print["id"]
+		_shown = []
+		_ghost.mesh = PartMeshes.to_mesh(PartMeshes.join(_print["parts"], Vector3.ZERO))
+	_ghost.transform = Transform3D(Basis(_print_rot), _print_pos)
+	(_ghost.material_override as StandardMaterial3D).albedo_color = BAD if not problem.is_empty() else GOOD
+
+
 # A patch of grid lines around the ghost, lying on what the player looks at.
 func _show_grid() -> void:
 	_grid_mark.visible = grid > 0.0 and not plan.is_empty() and tool in [Tool.PLACE, Tool.PASTE, Tool.CUT]
@@ -1096,6 +1256,11 @@ func _show_grid() -> void:
 func _show_plan() -> void:
 	_show_grid()
 	_show_cable()
+	_ghost.basis = Basis.IDENTITY
+	if tool == Tool.PRINT:
+		_show_print()
+		return
+	_shown_print = ""
 	var is_cut: bool = tool == Tool.CUT and not plan.is_empty()
 	var ghosts: Array = [_shown_hole] if is_cut else plan
 	_ghost.visible = not ghosts.is_empty() and tool != Tool.PAINT

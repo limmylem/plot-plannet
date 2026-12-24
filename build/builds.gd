@@ -191,9 +191,10 @@ func is_in_the_way(parts: Array, feet: Vector3, height: float, radius: float) ->
 		if not shape.is_convex:
 			continue
 		var back: Transform3D = Parts.place_of(part).affine_inverse()
+		var inner: AABB = shape.box.grow(-minf(0.02, shape.box.get_shortest_axis_size() * 0.25))
 		for up: float in [radius, height * 0.5, height - radius]:
 			var point: Vector3 = back * (feet + Vector3.UP * up)
-			if shape.box.grow(-0.02).has_point(point):
+			if inner.has_point(point):
 				return true
 	return false
 

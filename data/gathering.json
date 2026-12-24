@@ -17,6 +17,7 @@
   "rock": "stone",
   "dig_interval_s": {
     "pick": {"soil": 0.55, "rock": 0.55},
+    "drill": {"soil": 0.55, "rock": 0.55},
     "shovel": {"soil": 0.35, "rock": 1.0}
   },
   "regrow_days": 3

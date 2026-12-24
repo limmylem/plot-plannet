@@ -1,0 +1,46 @@
+{
+  "format": 1,
+  "most_parts": 1500,
+  "most_item_parts": 100,
+  "most_item_m": 2.0,
+  "most_bytes": 3000000,
+  "most_cuts": 200,
+  "most_blueprints": 200,
+  "most_designs": 3000,
+  "name_length": 40,
+  "about_length": 300,
+  "highest_price": 100000000,
+  "save_interval_s": 0.5,
+  "import_interval_s": 2,
+  "bench_height_m": 2.2,
+  "sites": {
+    "most_per_player": 5,
+    "tick_s": 0.2,
+    "parts_per_tick": 6,
+    "wait_s": 2,
+    "reach_m": 5
+  },
+  "items": {
+    "stack": 10,
+    "swing_base_s": 0.35,
+    "swing_per_kg": 0.05,
+    "edge_base": 0.7,
+    "edge_most_m": 1.3,
+    "durability_per_litre": 10,
+    "chop_edge": 12,
+    "drill_speed_per_edge": 0.07,
+    "motor_watts": 150,
+    "room_per_litre": 4,
+    "most_room": 400,
+    "worn_on_back": [0, 1.12, 0.14],
+    "mend_share": 0.25,
+    "charge_watts": 200
+  },
+  "pictures": {
+    "most_per_part": 6,
+    "smallest_face_m": 0.05,
+    "shown_m": 80,
+    "interval_s": 0.5,
+    "most": 5000
+  }
+}

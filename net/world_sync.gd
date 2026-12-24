@@ -13,6 +13,8 @@ var _since_rigs: float = 0.0
 ## Machines that changed since they were last sent.
 var _changed_devices: Dictionary[int, bool] = {}
 var _since_devices: float = 0.0
+## The bag on each player's back, as everyone knows it.
+var _worn: Dictionary[int, String] = {}
 ## Bags that changed since they were last sent.
 var _changed_bags: Dictionary[int, bool] = {}
 ## Digs in ground that was still loading here, with the time they came in.
@@ -33,6 +35,7 @@ func setup(world: GameWorld) -> void:
 		state.builds.device_changed.connect(func(id: int) -> void: _changed_devices[id] = true)
 		state.builds.value_changed.connect(func(id: int) -> void: _changed_devices[id] = true)
 		state.builds.cable_changed.connect(_on_cable_changed)
+		state.library.changed.connect(_on_library_changed)
 		state.creative_changed.connect(func() -> void:
 			Net.tell_all("creative", [state.is_creative, state.has_free_power]))
 		world.dug.connect(_on_dug)
@@ -104,6 +107,8 @@ func _on_player_joined(peer: int) -> void:
 		if other_peer != peer and Net.peers[other_peer].is_joined:
 			Net.tell(peer, "player", [other_peer, Net.peers[other_peer].name])
 			Net.tell(other_peer, "player", [peer, joined.name])
+	# So that the new one hears about every bag.
+	_worn.clear()
 	Net.tell(peer, "chopped_all", [_world.state.chops])
 	for rider: String in _world.host.rigs.riders:
 		Net.tell(peer, "seat", [_peer_of(rider), _world.host.rigs.riders[rider].seat, Vector3.ZERO])
@@ -141,6 +146,20 @@ func _send_positions() -> void:
 		players.append(line)
 		_others[peer].show_at(line[1], line[2], line[3], line[4], line[5])
 	Net.send_positions(players)
+	_send_worn()
+
+
+# Bags change so rarely that everyone is only told when they do.
+func _send_worn() -> void:
+	for peer: int in [Session.HOST_PEER] + _others.keys():
+		var id: String = GameWorld.LOCAL_PLAYER if peer == Session.HOST_PEER else Net.peers[peer].player_id
+		var worn: String = _world.state.player(id).worn.get("id", "")
+		if _worn.get(peer, "") == worn:
+			continue
+		_worn[peer] = worn
+		if _others.has(peer):
+			_others[peer].set_worn(worn)
+		Net.tell_all("worn", [peer, worn])
 
 
 func _on_bag_changed(peer: int) -> void:
@@ -152,6 +171,7 @@ func _send_bags() -> void:
 		var player: PlayerState = _world.state.player(Net.peers[peer].player_id)
 		Net.tell(peer, "bag", [
 			player.inventory.to_data(), player.selected_slot, player.money, player.has_used_free_plot,
+			player.worn,
 		])
 	_changed_bags.clear()
 
@@ -181,6 +201,16 @@ func _on_drop_changed(number: int) -> void:
 func _on_built(removed: Array, added: Array) -> void:
 	var ids: Array = removed.map(func(part: Dictionary) -> int: return part["id"])
 	Net.tell_all("built", [ids, added])
+
+
+func _on_library_changed(kind: String, key: Variant, value: Variant) -> void:
+	if kind != "owned":
+		Net.tell_all("library", [kind, key, value])
+		return
+	# What someone has is only their business.
+	for peer: int in Net.peers:
+		if Net.peers[peer].is_joined and Net.peers[peer].player_id == key:
+			Net.tell(peer, "library", [kind, key, value])
 
 
 func _on_loose_changed(number: int) -> void:
@@ -297,7 +327,13 @@ func _apply(event: String, args: Array) -> void:
 			me.selected_slot = args[1]
 			me.money = args[2]
 			me.has_used_free_plot = args[3]
+			me.put_on(args[4])
 			me.inventory.load_data(args[0])
+		"library":
+			state.library.apply(args[0], args[1], args[2])
+		"worn":
+			if _others.has(args[0]):
+				_others[args[0]].set_worn(args[1])
 		"land":
 			state.land.apply(args[0], args[1])
 		"built":

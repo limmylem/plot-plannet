@@ -135,6 +135,66 @@
     1,
     1
    ]
+  },
+  "grip": {
+   "name": "Grip",
+   "kind": "cylinder",
+   "part": "grip",
+   "size": [
+    0.05,
+    0.25,
+    0.05
+   ]
+  },
+  "blade": {
+   "name": "Blade edge",
+   "kind": "blade",
+   "part": "blade",
+   "size": [
+    0.08,
+    0.8,
+    0.02
+   ]
+  },
+  "hammer_face": {
+   "name": "Hammer face",
+   "kind": "block",
+   "part": "hammer",
+   "size": [
+    0.12,
+    0.12,
+    0.25
+   ]
+  },
+  "drill_bit": {
+   "name": "Drill bit",
+   "kind": "cone",
+   "part": "bit",
+   "size": [
+    0.08,
+    0.3,
+    0.08
+   ]
+  },
+  "straps": {
+   "name": "Backpack straps",
+   "kind": "arch",
+   "part": "straps",
+   "size": [
+    0.35,
+    0.5,
+    0.05
+   ]
+  },
+  "cushion": {
+   "name": "Cushion",
+   "kind": "block",
+   "part": "cushion",
+   "size": [
+    0.45,
+    0.1,
+    0.45
+   ]
   }
  }
 }

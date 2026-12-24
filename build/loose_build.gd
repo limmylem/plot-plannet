@@ -52,6 +52,7 @@ func setup(section: Dictionary) -> void:
 	if is_running:
 		joined = parts.filter(func(part: Dictionary) -> bool: return not Parts.is_live(part))
 	model.mesh = PartMeshes.to_mesh(PartMeshes.join(joined, _pivot))
+	Pictures.add_to(model.mesh, parts, Transform3D(Basis.IDENTITY, -_pivot))
 	model.visibility_range_end = Parts.rules()["shown_m"]
 	add_child(model)
 	show_at(section["move"])

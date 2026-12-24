@@ -10,7 +10,7 @@ signal tree_chopped(tree: Vector3i, hits: float)
 signal drop_changed(number: int)
 
 ## Raise this when the saved layout changes, and add a step to _upgrade.
-const FORMAT: int = 6
+const FORMAT: int = 7
 const SETTINGS_PATH: String = "res://data/saving.json"
 const GATHERING_PATH: String = "res://data/gathering.json"
 const TIME_PATH: String = "res://data/time.json"
@@ -19,6 +19,7 @@ const PLAYERS_PART: String = "players"
 const MONEY_PART: String = "money"
 const PLANET_PATH: String = "res://data/planet_verda.json"
 const PLOTS_PART: String = "plots"
+const BLUEPRINTS_PART: String = "blueprints"
 const REGION_PREFIX: String = "verda_"
 ## Marks a plant that never grows back, because its ground is gone.
 const NEVER: float = -1.0
@@ -36,12 +37,14 @@ var my_id: String = GameWorld.LOCAL_PLAYER
 var names: Dictionary[String, String] = {}
 var land: Land = Land.new()
 var market: Market
+## Blueprints, designed items, and what's being built from them.
+var library: Library = Library.new()
 ## Everything that players built.
 var builds: BuildState
 var terrain: TerrainStore = TerrainStore.new()
 ## Chunk to plant id to the minute it was gathered.
 var gathered: Dictionary[Vector2i, Dictionary] = {}
-## Drop number to {"id", "count", "position"}.
+## Drop number to {"id", "count", "position"}, and "state" for something used.
 var drops: Dictionary[int, Dictionary] = {}
 var next_drop: int = 1
 ## Hits so far on trees that are still standing: chunk x, chunk y and plant id.
@@ -118,10 +121,12 @@ func regrow(regrow_minutes: float, is_covered: Callable) -> Array[Vector2i]:
 	return changed
 
 
-func add_drop(id: String, count: int, position: Vector3) -> int:
+func add_drop(id: String, count: int, position: Vector3, state: Dictionary = {}) -> int:
 	var number: int = next_drop
 	next_drop += 1
 	drops[number] = {"id": id, "count": count, "position": position}
+	if not state.is_empty():
+		drops[number]["state"] = state
 	drop_changed.emit(number)
 	return number
 
@@ -150,6 +155,7 @@ func snapshot_for(player_id: String, chunk_m: int) -> Dictionary[String, Diction
 	var parts: Dictionary[String, Dictionary] = snapshot(chunk_m)
 	for part: String in [PLAYERS_PART, MONEY_PART]:
 		parts[part]["players"] = {GameWorld.LOCAL_PLAYER: parts[part]["players"][player_id]}
+	Library.hide_others(parts[BLUEPRINTS_PART], player_id)
 	parts[PLAYERS_PART]["my_id"] = player_id
 	parts[PLAYERS_PART]["names"] = known_names()
 	for part: String in parts:
@@ -174,6 +180,8 @@ func snapshot(chunk_m: int) -> Dictionary[String, Dictionary]:
 	parts[PLAYERS_PART] = {"format": FORMAT, "players": player_data}
 	parts[MONEY_PART] = {"format": FORMAT, "players": money, "market": market.to_data()}
 	parts[PLOTS_PART] = {"format": FORMAT, "chunks": land.to_data()}
+	parts[BLUEPRINTS_PART] = library.to_data(builds)
+	parts[BLUEPRINTS_PART]["format"] = FORMAT
 
 	var regions: Dictionary[Vector2i, Dictionary] = {}
 	var dug: Dictionary[Vector2i, Dictionary] = terrain.blocks_by_region(chunk_m * _region_chunks)
@@ -220,7 +228,7 @@ static func decode(files: Dictionary[String, PackedByteArray]) -> WorldState:
 		return null
 	if is_older:
 		_add_new_parts(parts)
-	if not parts.has(MONEY_PART) or not parts.has(PLOTS_PART):
+	if not [MONEY_PART, PLOTS_PART, BLUEPRINTS_PART].all(func(part: String) -> bool: return parts.has(part)):
 		return null
 
 	var world: Dictionary = parts[WORLD_PART]
@@ -229,6 +237,8 @@ static func decode(files: Dictionary[String, PackedByteArray]) -> WorldState:
 	state.minutes = world["minutes"]
 	state.next_drop = world["next_drop"]
 	state.builds.next_id = world["next_part"]
+	# Before anything that could be made from a design.
+	state.library.load_data(parts[BLUEPRINTS_PART])
 	state.is_creative = world["creative"]
 	state.has_free_power = world["free_power"]
 	for id: String in parts[PLAYERS_PART]["players"]:
@@ -285,6 +295,10 @@ static func _upgrade(part: Dictionary, part_name: String) -> bool:
 		# Format 6 added settings and signals.
 		for id: int in part["builds"]["devices"]:
 			part["builds"]["devices"][id].merge({"settings": {}, "value": 0.0, "kept": {}})
+	if format <= 6 and part_name == PLAYERS_PART:
+		# Format 7 added designs: bags to wear, blueprints and pictures.
+		for id: String in part["players"]:
+			part["players"][id]["worn"] = {}
 	part["format"] = FORMAT
 	return true
 
@@ -300,6 +314,8 @@ static func _add_new_parts(parts: Dictionary[String, Dictionary]) -> void:
 		parts[MONEY_PART] = {"format": FORMAT, "players": money, "market": market_data}
 	if not parts.has(PLOTS_PART):
 		parts[PLOTS_PART] = {"format": FORMAT, "chunks": {}}
+	if not parts.has(BLUEPRINTS_PART):
+		parts[BLUEPRINTS_PART] = Library.empty_data()
 
 
 static func _new_id() -> String:

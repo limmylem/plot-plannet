@@ -46,6 +46,8 @@ func handle(player_id: String, what: String, which: String) -> String:
 			return _set_time(which)
 		"go":
 			return _go(player_id, which)
+		"design":
+			return _give_design(player_id, which)
 		"example":
 			return _build_example(player_id, which)
 		_:
@@ -59,6 +61,17 @@ func _give(player_id: String, id: String) -> String:
 	var bag: Inventory = _state.player(player_id).inventory
 	var count: int = mini(bag.room_for(id), 500 if Items.is_material(id) else Items.stack_size(id))
 	return "" if count > 0 and bag.add(id, count) else Host.BACKPACK_FULL
+
+
+# A ready-made item, with its blueprint so that it can be made again.
+func _give_design(player_id: String, which: String) -> String:
+	if not ExampleItems.NAMES.has(which):
+		return Host.NOT_POSSIBLE
+	var design: Dictionary = ExampleItems.print_of(which)
+	_state.library.add(design)
+	if not _state.library.has(player_id, design["id"]):
+		_state.library.set_owned(player_id, design["id"], true)
+	return "" if _state.player(player_id).inventory.add(design["id"], 1) else Host.BACKPACK_FULL
 
 
 # Always forward to the next time it's that late, so that nothing runs backwards.

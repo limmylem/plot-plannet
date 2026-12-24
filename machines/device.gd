@@ -115,6 +115,11 @@ func has_output() -> bool:
 	return info().has("gives")
 
 
+## Where someone sits in a seat, seen from the seat's middle.
+static func seat_in(item_id: String) -> Transform3D:
+	return info_of(item_id).get("seat_at", Transform3D.IDENTITY)
+
+
 func joint() -> String:
 	return info().get("joint", "")
 

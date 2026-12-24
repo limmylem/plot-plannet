@@ -93,6 +93,24 @@ func _add_label(parent: Control, text: String, font_size: int) -> Label:
 	return label
 
 
+## Text that goes on to the next line when it's long.
+func _add_text(parent: Control, font_size: int) -> Label:
+	var label: Label = _add_label(parent, "", font_size)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return label
+
+
+func _add_entry(parent: Control, hint: String, length: int) -> LineEdit:
+	var entry: LineEdit = LineEdit.new()
+	entry.placeholder_text = hint
+	entry.max_length = length
+	entry.custom_minimum_size = Vector2(0, 44)
+	entry.add_theme_font_size_override("font_size", 20)
+	parent.add_child(entry)
+	return entry
+
+
 func _add_button(parent: Control, text: String, is_allowed: bool, on_press: Callable) -> Button:
 	var button: Button = Button.new()
 	button.text = text

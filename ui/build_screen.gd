@@ -45,7 +45,7 @@ func refresh() -> void:
 	var tools: Control = _add_grid(_choices, 4)
 	for tool: int in [
 		BuildTools.Tool.PLACE, BuildTools.Tool.PAINT, BuildTools.Tool.CUT, BuildTools.Tool.SELECT,
-		BuildTools.Tool.CABLE, BuildTools.Tool.WIRE,
+		BuildTools.Tool.CABLE, BuildTools.Tool.WIRE, BuildTools.Tool.PICTURE,
 	]:
 		_add_choice(
 			tools, BuildTools.TOOL_NAMES[tool], _tools.tool == tool,
@@ -54,11 +54,19 @@ func refresh() -> void:
 	_add_label(_choices, "Shape", 24)
 	var shapes: Control = _add_grid(_choices, 3)
 	for id: String in Parts.shapes():
-		_add_choice(shapes, Parts.shapes()[id]["name"], draft["shape"] == id, _choose_shape.bind(id))
+		if not Parts.shapes()[id].has("part"):
+			_add_choice(shapes, Parts.shapes()[id]["name"], draft["shape"] == id, _choose_shape.bind(id))
+	_add_label(_choices, "Parts of items, for the design bench", 24)
+	var working: Control = _add_grid(_choices, 3)
+	for id: String in Parts.shapes():
+		if Parts.shapes()[id].has("part"):
+			_add_choice(working, Parts.shapes()[id]["name"], draft["shape"] == id, _choose_shape.bind(id))
 	var owned: Array[String] = []
 	var is_free: bool = _world.state.is_creative
 	if is_free:
-		owned.assign(Items.items().keys().filter(Device.is_device))
+		owned.assign(Items.items().keys().filter(
+			func(id: String) -> bool: return Device.is_device(id) and not Items.is_design(id)
+		))
 	for slot: Dictionary in _me().inventory.slots:
 		if not slot.is_empty() and Device.is_device(slot["id"]) and slot["id"] not in owned:
 			owned.append(slot["id"])

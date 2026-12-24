@@ -127,7 +127,7 @@
         {"key": "angle", "name": "Angle", "first": 90, "lowest": -180, "highest": 180, "step": 5, "unit": "°"}
       ]},
       "model": [
-        {"shape": "cylinder", "size": [0.4, 0.28, 0.4], "at": [0, -0.06, 0], "color": "#3E6A8A"},
+        {"shape": "cylinder", "size": [0.4, 0.24, 0.4], "at": [0, -0.04, 0], "color": "#3E6A8A"},
         {"shape": "box", "size": [0.4, 0.05, 0.4], "at": [0, -0.175, 0], "color": "#4A4F57"},
         {"shape": "cylinder", "size": [0.12, 0.1, 0.12], "at": [0, 0.1, 0], "color": "#8C949C", "part": "head"},
         {"shape": "cylinder", "size": [0.28, 0.06, 0.28], "at": [0, 0.17, 0], "color": "#D9773D", "part": "head"}
@@ -580,6 +580,32 @@
         {"shape": "box", "size": [0.2, 0.012, 0.06], "at": [0, 0.135, -0.33], "color": "#F2C94C"},
         {"shape": "box", "size": [0.2, 0.012, 0.06], "at": [0, 0.135, 0.16999999999999998], "color": "#F2C94C"},
         {"shape": "box", "size": [0.2, 0.012, 0.06], "at": [0, 0.135, 0.67], "color": "#F2C94C"}
+      ]
+    },
+    "energy_cell": {
+      "name": "Energy cell", "stack": 20,
+      "device": {"kind": "cell", "size": [0.1, 0.2, 0.1], "mass": 1, "smallest": 0.5, "largest": 2, "joules": 60000},
+      "model": [
+        {"shape": "cylinder", "size": [0.1, 0.16, 0.1], "at": [0, -0.01, 0], "color": "#76B041"},
+        {"shape": "cylinder", "size": [0.102, 0.03, 0.102], "at": [0, -0.085, 0], "color": "#2F3A46"},
+        {"shape": "cylinder", "size": [0.102, 0.03, 0.102], "at": [0, 0.065, 0], "color": "#2F3A46"},
+        {"shape": "cylinder", "size": [0.04, 0.02, 0.04], "at": [0, 0.09, 0], "color": "#C9D3DC"}
+      ]
+    },
+    "design_bench": {
+      "name": "Design bench", "stack": 5,
+      "device": {"kind": "bench", "size": [2, 0.9, 1], "mass": 130, "smallest": 0.75, "largest": 1.5, "watts": 200, "units": 0, "slots": 4},
+      "model": [
+        {"shape": "box", "size": [2, 0.08, 1], "at": [0, 0.41, 0], "color": "#E8E2D0"},
+        {"shape": "box", "size": [1.96, 0.1, 0.96], "at": [0, 0.32, 0], "color": "#8A6340"},
+        {"shape": "box", "size": [0.12, 0.72, 0.12], "at": [-0.88, -0.09, 0.38], "color": "#6E4B2E"},
+        {"shape": "box", "size": [0.12, 0.72, 0.12], "at": [0.88, -0.09, 0.38], "color": "#6E4B2E"},
+        {"shape": "box", "size": [0.12, 0.72, 0.12], "at": [-0.88, -0.09, -0.38], "color": "#6E4B2E"},
+        {"shape": "box", "size": [0.12, 0.72, 0.12], "at": [0.88, -0.09, -0.38], "color": "#6E4B2E"},
+        {"shape": "box", "size": [0.6, 0.4, 0.8], "at": [0.5, 0.07, 0], "color": "#3D6E8C"},
+        {"shape": "box", "size": [0.24, 0.04, 0.02], "at": [0.5, 0.17, 0.41], "color": "#F2C94C"},
+        {"shape": "box", "size": [0.24, 0.04, 0.02], "at": [0.5, 0.02, 0.41], "color": "#F2C94C"},
+        {"shape": "box", "size": [1.6, 0.06, 0.6], "at": [0, -0.32, 0], "color": "#A8794B"}
       ]
     }
   }

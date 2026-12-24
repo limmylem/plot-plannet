@@ -64,8 +64,9 @@ func _first_visit() -> void:
 	await _use_machines()
 	await _build_things()
 	await _visit_plot()
+	await _use_designs()
 	await _cheat()
-	await _say("AFTER %s" % CoopTest.builds_fingerprint(_world))
+	await _say("AFTER %s" % CoopTest.builds_fingerprint(_world, false))
 	await _say("BAG %s" % JSON.stringify(bag.materials))
 
 
@@ -199,6 +200,64 @@ func _on_ground(at: Vector3) -> Vector3:
 	return Vector3(at.x, _world.gen.height_at(at.x, at.z), at.z)
 
 
+# Sees what the host designed, buys a blueprint, brings one from a file, builds it,
+# and paints on it.
+func _use_designs() -> void:
+	var library: Library = _world.state.library
+	var worn: String = ExampleItems.print_of("backpack")["id"]
+	_check(_world.sync.others()[0].worn_id == worn, "can't see the bag on the host's back")
+	_check(CoopTest.machine_in(_world, ExampleItems.print_of("chair")["id"]) > 0, "can't see the chair")
+	_check(library.count_of(_world.state.my_id) == 0, "has blueprints already")
+	_check(library.offers.size() == 1, "sees %d offers" % library.offers.size())
+	if library.offers.is_empty():
+		return
+	_world.ask("buy_print", [library.offers.keys()[0], 500])
+	await get_tree().create_timer(0.5).timeout
+	_check(library.has(_world.state.my_id, worn), "didn't get the blueprint")
+
+	var parts: Array = [_block(Vector3.ZERO, "stone"), _block(Vector3(0, 0.6, 0), "stone", Vector3(0.5, 0.2, 0.5))]
+	for part: Dictionary in parts:
+		part["cost"] = Parts.cost_of(part)
+	var tower: Dictionary = Library.seal({
+		"kind": Library.BUILD, "name": "Block", "about": "", "author": "", "author_name": "Friend",
+		"locked": false, "parts": parts, "wires": [], "settings": {},
+	})
+	_world.ask("import_print", [PrintFile.write(tower, library.prints)])
+	await get_tree().create_timer(0.6).timeout
+	_check(library.count_of(_world.state.my_id) == 2, "couldn't bring in a file")
+	var id: String = library.owned.get(_world.state.my_id, {"": true}).keys()[-1]
+	var count: int = _world.state.builds.parts.size()
+	var at: Vector3 = _on_ground(_world.player.position + Vector3(0, 0, 3)) + Vector3.UP * 0.5
+	_world.ask("place_print", [id, at, Quaternion.IDENTITY])
+	await get_tree().create_timer(1.0).timeout
+	_check(library.sites.size() == 1, "can't see what's being built")
+	if library.sites.is_empty():
+		return
+	_check(_world.state.builds.parts.size() == count, "built something out of nothing")
+	var stone: int = _bag().count_of("stone")
+	_world.ask("supply", [library.sites.keys()[0]])
+	await get_tree().create_timer(2.0).timeout
+	_check(_world.state.builds.parts.size() == count + 2, "the blueprint wasn't built")
+	_check(_bag().count_of("stone") == stone - 21, "it took %d stone" % (stone - _bag().count_of("stone")))
+
+	var pixels: PackedByteArray = []
+	pixels.resize(Pictures.PIXELS)
+	pixels.fill(9)
+	var part: Dictionary = _world.state.builds.parts[_world.state.builds.parts.keys()[-2]]
+	var painted: Dictionary = part.duplicate()
+	painted["paints"] = [
+		{"face": Vector3.BACK, "up": Vector3.UP, "depth": Vector3(part["size"]).z * 0.5, "pic": Pictures.id_of(pixels)},
+	]
+	_world.ask("picture", [Pictures.pack(pixels)])
+	_world.ask("build", [[part["id"]], [painted]])
+	await get_tree().create_timer(0.8).timeout
+	_check(
+		_world.state.builds.parts.values().any(func(other: Dictionary) -> bool:
+			return other.has("paints") and other["paints"][0]["pic"] == Pictures.id_of(pixels)),
+		"the picture isn't there"
+	)
+
+
 # Everything here must be refused and change nothing.
 func _cheat() -> void:
 	var before: Dictionary = _bag().to_data()
@@ -221,6 +280,10 @@ func _cheat() -> void:
 		["build", [[], [{"shape": "pull"}]]], ["redo", [5]],
 		["put", [1, "gold", 5]], ["take", [CoopTest.machine_in(_world, "chest"), "gold", 5]], ["switch", [-1]],
 		["cable", [1, 2]], ["cut_cable", [424242]], ["make", [CoopTest.machine_in(_world, "workbench"), "chest", 50]],
+		["save_print", [[424242], "x", "", false]], ["forget_print", ["d_nothing"]],
+		["make_item", [1, "x", "", false]], ["copy_item", [1, "d_nothing"]], ["mend", [1, -5]],
+		["wear", [77]], ["offer_print", [ExampleItems.print_of("chair")["id"], 5]], ["buy_print", [424242, 0]],
+		["place_print", ["d_nothing", near, Quaternion.IDENTITY]], ["supply", [424242]], ["take_down", [-1]],
 		["rent", [Vector2i(9, 9), -5]], ["change_money", [100000]],
 	]
 	var refusals: Array[int] = [0]
@@ -234,7 +297,7 @@ func _cheat() -> void:
 	_check(refusals[0] == fakes.size(), "%d of %d fakes refused" % [refusals[0], fakes.size()])
 	_check(_bag().to_data() == before, "a fake changed the bag")
 	var money: int = _world.state.player(GameWorld.LOCAL_PLAYER).money
-	_check(money == 98000, "a fake changed the money")
+	_check(money == 97500, "a fake changed the money")
 
 	# Jump somewhere impossible. The host has to put this player back.
 	var home: Vector3 = _world.player.position
@@ -249,7 +312,7 @@ func _cheat() -> void:
 func _second_visit() -> void:
 	await _say("BAG %s" % JSON.stringify(_bag().materials))
 	_check(_bag().count_of("stone_pick") == 1, "lost the pick")
-	_check(_world.state.player(GameWorld.LOCAL_PLAYER).money == 98000, "lost money")
+	_check(_world.state.player(GameWorld.LOCAL_PLAYER).money == 97500, "lost money")
 	_check(_world.state.land.chunks.size() == 1, "the plot is gone")
 	await _say("AT %s" % var_to_str(_world.player.position))
 	await _say("GROUND %s" % CoopTest.ground_fingerprint(_world))

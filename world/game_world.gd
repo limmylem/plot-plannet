@@ -35,6 +35,7 @@ var ores: OreMap
 var drops: Drops
 var builds: Builds = Builds.new()
 var machines: MachineView = MachineView.new()
+var site_view: SiteView = SiteView.new()
 var oil_spots: OilSpots = OilSpots.new()
 var borders: Borders = Borders.new()
 var terrain: VoxelLodTerrain
@@ -67,6 +68,9 @@ var _failed_leave_ms: int = -1000000
 @onready var build_screen: BuildScreen = %BuildScreen
 @onready var machine_screen: MachineScreen = %MachineScreen
 @onready var creative_screen: CreativeScreen = %CreativeScreen
+@onready var bench_screen: BenchScreen = %BenchScreen
+@onready var print_screen: PrintScreen = %PrintScreen
+@onready var paint_screen: PaintScreen = %PaintScreen
 
 
 func _ready() -> void:
@@ -106,6 +110,8 @@ func _ready() -> void:
 	builds.make_solid_near(player.position)
 	add_child(machines)
 	machines.setup(self)
+	add_child(site_view)
+	site_view.setup(self)
 	add_child(oil_spots)
 	oil_spots.setup(gen)
 	for at: Transform3D in gen.posts:
@@ -135,6 +141,9 @@ func _ready() -> void:
 	build_screen.setup(self)
 	machine_screen.setup(self)
 	creative_screen.setup(self)
+	bench_screen.setup(self)
+	print_screen.setup(self)
+	paint_screen.setup(self)
 	is_loaded = true
 	player.is_active = true
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -185,6 +194,7 @@ func _process(delta: float) -> void:
 		host.machines.pass_time(delta)
 		host.logic.pass_time(delta)
 		host.belts.pass_time(delta)
+		host.sites.pass_time(delta)
 	oil_spots.update_around(player.position)
 	if ores.show_around(player.position):
 		_ground_material.set_shader_parameter("ore_count", ores.count)
