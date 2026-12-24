@@ -34,6 +34,7 @@
       ]
     },
     "kapok": {
+      "also_gives": {"rubber": 6},
       "trunk": {"height": 9.0, "radius": 0.45, "color": "#7A6248"},
       "leaves": [
         {"shape": "ball", "size": [7.0, 2.4, 7.0], "at": [0, 9.4, 0], "color": "#2F7A34"},

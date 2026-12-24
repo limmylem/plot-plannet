@@ -7,6 +7,9 @@ extends RefCounted
 signal changed(removed: Array, added: Array)
 ## A loose section appeared, lost parts, or is gone.
 signal loose_changed(number: int)
+## A machine appeared, changed what it does, or is gone.
+signal device_changed(id: int)
+signal cable_changed(number: int)
 
 var parts: Dictionary[int, Dictionary] = {}
 ## Part id to the ids of the parts it's welded to.
@@ -16,11 +19,17 @@ var grounded: Dictionary[int, bool] = {}
 ## Sections that fell: number to {"parts": Array, "move": Transform3D}. The parts
 ## are where they were built, and "move" says how they've moved since.
 var loose: Dictionary[int, Dictionary] = {}
+## What each machine is doing, by the id of its part.
+var devices: Dictionary[int, Device] = {}
+## Power cables: number to {"a", "b": the machines it joins, "wire": what it cost}.
+var cables: Dictionary[int, Dictionary] = {}
 var next_id: int = 1
 ## Section and chunk to the ids of the parts whose middle is in it.
 var sections: Dictionary[Vector3i, Dictionary] = {}
 var chunks: Dictionary[Vector2i, Dictionary] = {}
 
+## Part id to the loose section it fell with.
+var _loose_ids: Dictionary[int, int] = {}
 var _chunk_m: float
 var _section_m: float
 
@@ -122,20 +131,58 @@ func find_loose(seeds: Array) -> Array[Array]:
 
 ## Adds, changes or (with no parts) removes a loose section.
 func set_loose(number: int, section: Dictionary) -> void:
+	for part: Dictionary in loose.get(number, {}).get("parts", []):
+		_loose_ids.erase(part["id"])
 	if section.is_empty() or section["parts"].is_empty():
 		loose.erase(number)
 	else:
 		loose[number] = section
+		for part: Dictionary in section["parts"]:
+			_loose_ids[part["id"]] = number
 	loose_changed.emit(number)
 
 
 ## The number of the loose section that has this part, or 0.
 func loose_with(id: int) -> int:
-	for number: int in loose:
+	return _loose_ids.get(id, 0)
+
+
+## A part where it is now, also if it fell. {} if it's gone.
+func part_now(id: int) -> Dictionary:
+	if parts.has(id):
+		return parts[id]
+	var number: int = loose_with(id)
+	if number > 0:
 		for part: Dictionary in loose[number]["parts"]:
 			if part["id"] == id:
-				return number
-	return 0
+				return Parts.moved(part, loose[number]["move"])
+	return {}
+
+
+## Adds, changes or (with null) removes what a machine is doing.
+func set_device(id: int, device: Device) -> void:
+	if device == null:
+		devices.erase(id)
+	else:
+		devices[id] = device
+	device_changed.emit(id)
+
+
+func set_cable(number: int, cable: Dictionary) -> void:
+	if cable.is_empty():
+		cables.erase(number)
+	else:
+		cables[number] = cable
+	cable_changed.emit(number)
+
+
+## The numbers of the cables joined to a machine.
+func cables_at(id: int) -> Array[int]:
+	var result: Array[int] = []
+	for number: int in cables:
+		if cables[number]["a"] == id or cables[number]["b"] == id:
+			result.append(number)
+	return result
 
 
 ## Everything to save, split over areas of this many metres. Parts never change,
@@ -152,7 +199,16 @@ func to_regions(region_m: float) -> Dictionary[Vector2i, Dictionary]:
 	for number: int in loose:
 		var at: Vector3 = loose[number]["move"] * Vector3(loose[number]["parts"][0]["pos"])
 		_region(result, Vector2(at.x, at.z), region_m)["loose"][number] = loose[number].duplicate()
+	for id: int in devices:
+		_region(result, _spot(id), region_m)["devices"][id] = devices[id].to_data()
+	for number: int in cables:
+		_region(result, _spot(cables[number]["a"]), region_m)["cables"][number] = cables[number]
 	return result
+
+
+func _spot(id: int) -> Vector2:
+	var at: Vector3 = part_now(id).get("pos", Vector3.ZERO)
+	return Vector2(at.x, at.z)
 
 
 func load_region(data: Dictionary) -> void:
@@ -163,7 +219,12 @@ func load_region(data: Dictionary) -> void:
 	for id: int in data["grounded"]:
 		grounded[id] = true
 	for number: int in data["loose"]:
-		loose[number] = data["loose"][number]
+		set_loose(number, data["loose"][number])
+	for id: int in data["devices"]:
+		devices[id] = Device.new(id, data["devices"][id]["item"])
+		devices[id].load_data(data["devices"][id])
+	for number: int in data["cables"]:
+		cables[number] = data["cables"][number]
 
 
 func _region(
@@ -171,7 +232,10 @@ func _region(
 ) -> Dictionary:
 	var region: Vector2i = Vector2i((at / region_m).floor())
 	if not regions.has(region):
-		regions[region] = {"parts": [], "welds": {}, "grounded": PackedInt32Array(), "loose": {}}
+		regions[region] = {
+			"parts": [], "welds": {}, "grounded": PackedInt32Array(), "loose": {}, "devices": {},
+			"cables": {},
+		}
 	return regions[region]
 
 

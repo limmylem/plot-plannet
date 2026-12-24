@@ -5,13 +5,14 @@ extends Node3D
 
 signal changed
 
-enum Tool { PLACE, PAINT, CUT, SELECT, PASTE }
+enum Tool { PLACE, PAINT, CUT, SELECT, PASTE, CABLE }
 
-const TOOL_NAMES: Array[String] = ["Place", "Paint", "Cut a hole", "Select", "Paste"]
+const TOOL_NAMES: Array[String] = ["Place", "Paint", "Cut a hole", "Select", "Paste", "Power cable"]
 const GOOD: Color = Color(0.45, 0.95, 0.6, 0.45)
 const BAD: Color = Color(1.0, 0.35, 0.3, 0.45)
 const HOLE: Color = Color(1.0, 0.75, 0.2, 0.4)
 const CHOSEN: Color = Color(0.4, 0.75, 1.0, 0.35)
+const OWN_LOOK: String = "Machines keep their own look"
 const CHECK_SECONDS: float = 0.12
 ## A select box is at least this high, so that it takes whole walls.
 const SELECT_HEIGHT_M: float = 4.0
@@ -37,6 +38,12 @@ var _copied: Array[Dictionary] = []
 var _outlines: Dictionary[String, PackedVector2Array] = {}
 ## The mirror: {"axis", "at"}, or {} if it's off.
 var _mirror: Dictionary = {}
+## What was being built with before a machine was chosen.
+var _before_machine: Dictionary = {}
+## The machine a new cable starts from, or 0.
+var _cable_from: int = 0
+## The cable that right mouse would take away, or 0.
+var _aimed_cable: int = 0
 var _select_from: Vector3 = Vector3.INF
 var _select_height: float = SELECT_HEIGHT_M
 var _aim: Dictionary = {}
@@ -45,6 +52,7 @@ var _side_mark: MeshInstance3D = MeshInstance3D.new()
 var _mirror_mark: MeshInstance3D = MeshInstance3D.new()
 var _box_mark: MeshInstance3D = MeshInstance3D.new()
 var _chosen_mark: MeshInstance3D = MeshInstance3D.new()
+var _cable_mark: MeshInstance3D = MeshInstance3D.new()
 var _shown: Array = []
 var _shown_hole: Dictionary = {}
 var _since_check: float = 0.0
@@ -60,7 +68,7 @@ func setup(world: GameWorld) -> void:
 	turn_step = _rules["turns_deg"][0]
 	draft = {"mat": "wood", "color": _color_of("wood"), "finish": "matte"}
 	choose_shape("block")
-	for mark: MeshInstance3D in [_ghost, _side_mark, _mirror_mark, _box_mark, _chosen_mark]:
+	for mark: MeshInstance3D in _marks():
 		mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mark.hide()
 		add_child(mark)
@@ -69,6 +77,7 @@ func setup(world: GameWorld) -> void:
 	_mirror_mark.material_override = _see_through(Color(0.6, 0.5, 1.0, 0.22))
 	_box_mark.material_override = _see_through(CHOSEN)
 	_chosen_mark.material_override = _see_through(CHOSEN)
+	_cable_mark.material_override = _see_through(GOOD)
 	_side_mark.mesh = BoxMesh.new()
 	_mirror_mark.mesh = BoxMesh.new()
 	_box_mark.mesh = BoxMesh.new()
@@ -82,19 +91,48 @@ func set_on(turn_on: bool) -> void:
 	_mirror = {}
 	if not is_on:
 		_world.player.is_flying = false
-		for mark: MeshInstance3D in [_ghost, _side_mark, _mirror_mark, _box_mark, _chosen_mark]:
+		for mark: MeshInstance3D in _marks():
 			mark.hide()
 	changed.emit()
 
 
 func set_tool(new_tool: Tool) -> void:
+	if new_tool == Tool.PAINT or new_tool == Tool.CUT:
+		_leave_machine()
 	tool = new_tool
 	_select_from = Vector3.INF
+	_cable_from = 0
 	changed.emit()
+
+
+## Starts build mode with a machine from the backpack.
+func place_machine(item: String) -> void:
+	if not is_on:
+		set_on(true)
+	choose_machine(item)
+
+
+## Makes this machine the next thing to place.
+func choose_machine(item: String) -> void:
+	if not Parts.is_device(draft):
+		_before_machine = draft
+	draft = {
+		"shape": Parts.DEVICE, "mat": item, "size": DataFile.to_vector3(Device.info_of(item)["size"]),
+		"color": 0xFFFFFF, "finish": "matte",
+	}
+	tool = Tool.PLACE
+	side = 0
+	changed.emit()
+
+
+func _leave_machine() -> void:
+	if Parts.is_device(draft):
+		draft = _before_machine
 
 
 ## Starts with the size this shape usually has.
 func choose_shape(shape: String) -> void:
+	_leave_machine()
 	draft["shape"] = shape
 	draft["size"] = DataFile.to_vector3(Parts.shapes()[shape]["size"])
 	draft.erase("cuts")
@@ -102,19 +140,21 @@ func choose_shape(shape: String) -> void:
 	draft.erase("points")
 	if Parts.is_drawn(shape):
 		draft["points"] = _outlines.get(shape, _first_outline(shape))
-	if tool == Tool.SELECT or tool == Tool.PASTE or tool == Tool.PAINT:
+	if tool != Tool.CUT:
 		tool = Tool.PLACE
 	side = 0
 	changed.emit()
 
 
 func choose_material(id: String) -> void:
+	_leave_machine()
 	draft["mat"] = id
 	draft["color"] = _color_of(id)
 	changed.emit()
 
 
 func choose_look(color: int, finish: String) -> void:
+	_leave_machine()
 	draft["color"] = color
 	draft["finish"] = finish
 	changed.emit()
@@ -162,6 +202,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("build"):
 		set_on(not is_on)
+	elif event.is_action_pressed("cable") and not (event as InputEventWithModifiers).ctrl_pressed:
+		if not is_on:
+			set_on(true)
+		set_tool(Tool.PLACE if tool == Tool.CABLE else Tool.CABLE)
 	elif not is_on:
 		return
 	elif event.is_action_pressed("ui_cancel"):
@@ -237,6 +281,9 @@ func aim() -> void:
 	_aim = player.tools.ray(player.eye_position(), -player.tools.global_basis.z, _rules["reach_m"])
 	plan = []
 	plan_gone = []
+	if tool == Tool.CABLE:
+		_aim_cable()
+		return
 	if _aim.is_empty():
 		problem = "Look at the ground or a part"
 		return
@@ -256,6 +303,9 @@ func aim() -> void:
 				parts[i] = Parts.moved(parts[i], move)
 			_plan_with_mirror(parts)
 		Tool.PAINT:
+			if Parts.is_device(target):
+				problem = OWN_LOOK
+				return
 			if not target.is_empty() and not _is_loose(target):
 				var painted: Dictionary = target.duplicate()
 				painted.erase("id")
@@ -265,6 +315,9 @@ func aim() -> void:
 				plan = [painted]
 				plan_gone = [target["id"]]
 		Tool.CUT:
+			if Parts.is_device(target):
+				problem = "Machines can't be cut"
+				return
 			if not target.is_empty() and not _is_loose(target):
 				_plan_cut(target)
 	_check_plan()
@@ -275,6 +328,8 @@ func click() -> String:
 	aim()
 	if tool == Tool.SELECT:
 		return _click_select()
+	if tool == Tool.CABLE:
+		return _click_cable()
 	if _aim.is_empty():
 		return problem
 	if plan.is_empty():
@@ -286,6 +341,11 @@ func click() -> String:
 
 ## Removes the part the player looks at, or everything that's selected.
 func remove() -> String:
+	if tool == Tool.CABLE:
+		aim()
+		if _aimed_cable == 0:
+			return "Look at a cable first"
+		return _world.ask("cut_cable", [_aimed_cable])
 	if not selected.is_empty():
 		var ids: Array[int] = selected.duplicate()
 		var reason: String = _world.ask("build", [ids, []])
@@ -319,7 +379,13 @@ func resize(steps: int) -> void:
 	var next: float = (
 		floorf(size[side] / step + 0.001) + 1.0 if steps > 0 else ceilf(size[side] / step - 0.001) - 1.0
 	) * step
-	size[side] = snappedf(clampf(next, _rules["smallest_m"], _rules["largest_m"]), 0.001)
+	var smallest: float = _rules["smallest_m"]
+	var largest: float = _rules["largest_m"]
+	if Parts.is_device(draft):
+		var limits: Array[Vector3] = Parts.device_limits(draft["mat"])
+		smallest = limits[0][side]
+		largest = limits[1][side]
+	size[side] = snappedf(clampf(next, smallest, largest), 0.001)
 	draft["size"] = size
 	draft.erase("cuts")
 	draft.erase("mesh")
@@ -346,6 +412,8 @@ func copy() -> void:
 			return
 		# One part becomes the next thing to place, ready to be changed.
 		tool = Tool.PLACE
+		if Parts.is_device(target) and not Parts.is_device(draft):
+			_before_machine = draft
 		draft = target.duplicate()
 		for key: String in ["id", "pos", "rot", "cost"]:
 			draft.erase(key)
@@ -581,6 +649,94 @@ func _click_select() -> String:
 	return ""
 
 
+func _marks() -> Array[MeshInstance3D]:
+	return [_ghost, _side_mark, _mirror_mark, _box_mark, _chosen_mark, _cable_mark]
+
+
+# Which machine a cable would go to, or which cable is in view.
+func _aim_cable() -> void:
+	var player: Player = _world.player
+	var builds_now: BuildState = _world.state.builds
+	var way: Vector3 = -player.tools.global_basis.z
+	var target: Dictionary = aimed_part()
+	problem = ""
+	_aimed_cable = 0
+	if not Parts.is_device(target):
+		var reach: float = _rules["reach_m"]
+		if not _aim.is_empty():
+			reach = player.eye_position().distance_to(_aim["position"])
+		_aimed_cable = _world.machines.cable_in_view(player.eye_position(), way, reach)
+	if not builds_now.devices.has(_cable_from):
+		_cable_from = 0
+	if _cable_from == 0 or not Parts.is_device(target) or target["id"] == _cable_from:
+		return
+	if not builds_now.devices.has(target["id"]) or not builds_now.devices[target["id"]].has_plug():
+		problem = BuildHost.NO_PLUG
+		return
+	var wire: int = cable_wire()
+	var have: int = _world.state.player(GameWorld.LOCAL_PLAYER).inventory.count_of(BuildHost.WIRE)
+	if wire > have:
+		problem = BuildHost.NO_MATERIALS % [wire - have, Items.name_of(BuildHost.WIRE).to_lower()]
+
+
+## The copper wire that the cable being laid needs, or 0.
+func cable_wire() -> int:
+	var from: Dictionary = _world.state.builds.part_now(_cable_from)
+	var target: Dictionary = aimed_part()
+	if tool != Tool.CABLE or from.is_empty() or not Parts.is_device(target) or target["id"] == _cable_from:
+		return 0
+	return BuildHost.cable_wire(from, target)
+
+
+## True while the first end of a cable is chosen.
+func is_laying_cable() -> bool:
+	return _cable_from > 0
+
+
+func _click_cable() -> String:
+	var target: Dictionary = aimed_part()
+	if not Parts.is_device(target) or not _world.state.builds.devices.has(target["id"]):
+		return "Look at a machine first"
+	if not _world.state.builds.devices[target["id"]].has_plug():
+		return BuildHost.NO_PLUG
+	if _cable_from == 0:
+		_cable_from = target["id"]
+		return ""
+	if _cable_from == target["id"]:
+		_cable_from = 0
+		return ""
+	var reason: String = _world.ask("cable", [_cable_from, target["id"]])
+	if reason.is_empty():
+		_cable_from = 0
+	return reason
+
+
+func _show_cable() -> void:
+	var from: Dictionary = _world.state.builds.part_now(_cable_from)
+	_cable_mark.visible = tool == Tool.CABLE and (not from.is_empty() or _aimed_cable > 0)
+	if not _cable_mark.visible:
+		return
+	var points: PackedVector3Array
+	if from.is_empty():
+		points = _world.machines.path_of(_aimed_cable)
+	else:
+		var target: Dictionary = aimed_part()
+		var end: Vector3 = _world.player.eye_position() - _world.player.tools.global_basis.z * 3.0
+		if Parts.is_device(target):
+			end = MachineView.plug_of(target)
+		elif not _aim.is_empty():
+			end = _aim["position"]
+		points = MachineView.cable_path(MachineView.plug_of(from), end)
+	if points.is_empty() or points[0].distance_to(points[-1]) < 0.05:
+		_cable_mark.hide()
+		return
+	_cable_mark.position = points[0]
+	_cable_mark.mesh = MachineView.cable_mesh(points)
+	(_cable_mark.material_override as StandardMaterial3D).albedo_color = (
+		BAD if not problem.is_empty() else (HOLE if from.is_empty() else GOOD)
+	)
+
+
 func _select_box(from: Vector3, to: Vector3) -> AABB:
 	var box: AABB = AABB(from, Vector3.ZERO).expand(to).grow(0.05)
 	box.size.y = maxf(box.size.y, _select_height)
@@ -606,6 +762,7 @@ func _on_built(removed: Array, _added: Array) -> void:
 
 
 func _show_plan() -> void:
+	_show_cable()
 	var is_cut: bool = tool == Tool.CUT and not plan.is_empty()
 	var ghosts: Array = [_shown_hole] if is_cut else plan
 	_ghost.visible = not ghosts.is_empty() and tool != Tool.PAINT
@@ -617,7 +774,7 @@ func _show_plan() -> void:
 		var look: Array = []
 		for part: Dictionary in ghosts:
 			look.append([
-				part["shape"], part["size"], part["rot"], part["pos"] - origin, part.get("points"),
+				part["shape"], part["mat"], part["size"], part["rot"], part["pos"] - origin, part.get("points"),
 				part.get("mesh", PackedVector3Array()).size(),
 			])
 		if look != _shown:

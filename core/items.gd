@@ -46,6 +46,11 @@ static func tool_kind(id: String) -> String:
 	return items().get(id, {}).get("tool", "")
 
 
+## How much faster than a stone tool this one works.
+static func speed_of(id: String) -> float:
+	return items().get(id, {}).get("speed", 1.0)
+
+
 ## What one unit of a material normally sells for, in cents.
 static func price_of(id: String) -> float:
 	return float(materials()[id]["price"]) * 100.0

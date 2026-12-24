@@ -16,6 +16,7 @@ var _reach: float
 var _trade_reach: float
 var _use_wait: float = 0.0
 var _pick_wait: float = 0.0
+var _crank_wait: float = 0.0
 var _held_id: String = ""
 var _swing: float = 1.0
 var _model: MeshInstance3D = MeshInstance3D.new()
@@ -45,14 +46,26 @@ func _process(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	_use_wait -= delta
 	_pick_wait -= delta
+	_crank_wait -= delta
 	if not player.is_active or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
+	if Input.is_action_just_pressed("interact") and pick_up_target().is_empty():
+		var machine: int = looked_at_machine()
+		if machine > 0:
+			player.world.machine_screen.use(machine, Input.is_action_pressed("sprint"))
+			return
+	if Input.is_action_pressed("interact") and _crank_wait <= 0.0:
+		_wind_up()
 	if player.world.build_tools.is_on:
 		return
 	for i: int in int(player.world.state.gathering["quick_slots"]):
 		if Input.is_action_just_pressed("slot_%d" % (i + 1)):
 			player.world.ask("select", [i])
 	if Input.is_action_pressed("use"):
+		if Device.is_device(_held_item()):
+			if Input.is_action_just_pressed("use"):
+				player.world.build_tools.place_machine(_held_item())
+			return
 		if is_holding_flag():
 			player.world.plot_screen.set_open(true)
 			return
@@ -62,6 +75,21 @@ func _physics_process(delta: float) -> void:
 		return
 	if Input.is_action_pressed("interact"):
 		_report(pick_up(), Input.is_action_just_pressed("interact"))
+
+
+## The id of the machine the player is looking at, or 0.
+func looked_at_machine() -> int:
+	var part: Dictionary = player.world.builds.part_from_hit(look_hit())
+	return part["id"] if Parts.is_device(part) else 0
+
+
+# A crank keeps being wound while E is held.
+func _wind_up() -> void:
+	var id: int = looked_at_machine()
+	var device: Device = player.world.state.builds.devices.get(id)
+	if device != null and device.kind() == "crank":
+		_crank_wait = Device.rules()["crank_turn_s"]
+		player.world.ask("switch", [id])
 
 
 func is_holding_flag() -> bool:
@@ -86,7 +114,7 @@ func use() -> String:
 		var kind: String = Items.tool_kind(_held_item())
 		if not world.rules.can_dig_with(kind):
 			return Host.NEEDS_DIGGER
-		wait = world.rules.dig_interval(kind, hit["position"])
+		wait = world.rules.dig_interval(_held_item(), hit["position"])
 		reason = world.ask("dig", [hit["position"]])
 	if reason.is_empty():
 		_use_wait = wait

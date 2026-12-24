@@ -26,6 +26,25 @@ func _remove_format_3(parts: Dictionary[String, Dictionary]) -> void:
 		parts[part]["format"] = 2
 
 
+func test_worlds_from_milestone_5_still_open() -> void:
+	var old: WorldState = WorldState.new(5)
+	old.builds.change([], [{
+		"id": old.builds.new_id(), "shape": "block", "mat": "wood", "size": Vector3.ONE, "pos": Vector3(3, 4, 5),
+		"rot": Quaternion.IDENTITY, "color": 0xA8794B, "finish": "matte", "cost": 20,
+	}])
+	var parts: Dictionary[String, Dictionary] = old.snapshot(64)
+	for part: String in parts:
+		parts[part]["format"] = 4
+		if not parts[part].get("builds", {}).is_empty():
+			parts[part]["builds"].erase("devices")
+			parts[part]["builds"].erase("cables")
+	var state: WorldState = WorldState.decode(WorldState.encode(parts))
+	assert_not_null(state)
+	assert_eq(state.builds.parts, old.builds.parts)
+	assert_true(state.builds.devices.is_empty())
+	assert_true(state.builds.cables.is_empty())
+
+
 func test_worlds_from_milestone_4_still_open() -> void:
 	var old: WorldState = WorldState.new(5)
 	old.player("owner").money = 4321

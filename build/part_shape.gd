@@ -18,6 +18,9 @@ var look: PackedVector3Array
 var look_normals: PackedVector3Array
 ## Metres along the grain and across it.
 var look_grain: PackedVector2Array
+## Only for machines, whose pieces differ: colour, and grain with finish.
+var look_colors: PackedColorArray
+var look_kinds: PackedVector2Array
 
 var _kind: String
 var _size: Vector3
@@ -30,7 +33,7 @@ var _samples: PackedVector3Array
 
 static func of(part: Dictionary) -> PartShape:
 	var key: Array = [
-		Parts.kind_of(part["shape"]), part["size"], part.get("points", PackedVector2Array()),
+		Parts.kind_of(part["shape"]) + (":" + str(part["mat"]) if Parts.is_device(part) else ""), part["size"], part.get("points", PackedVector2Array()),
 		part.get("mesh", PackedVector3Array()),
 	]
 	_lock.lock()
@@ -49,6 +52,9 @@ static func of(part: Dictionary) -> PartShape:
 func _init(
 	kind: String, size: Vector3, points: PackedVector2Array, mesh: PackedVector3Array
 ) -> void:
+	var item: String = kind.get_slice(":", 1) if ":" in kind else ""
+	if not item.is_empty():
+		kind = "block"
 	_kind = kind
 	_size = size
 	is_convex = mesh.is_empty() and ShapeSolids.is_convex(kind)
@@ -64,7 +70,9 @@ func _init(
 	for corner: Vector3 in _corners:
 		box = box.expand(corner)
 	look = tris
-	if mesh.is_empty() and kind in ["block", "wedge", "corner_wedge"]:
+	if not item.is_empty():
+		_build_machine(item)
+	elif mesh.is_empty() and kind in ["block", "wedge", "corner_wedge"]:
 		look = _bevelled(ShapeSolids.faces(kind))
 	_dress()
 
@@ -136,6 +144,29 @@ func samples() -> PackedVector3Array:
 					seen[(a + (u * x + v * y) / count).snappedf(0.01)] = true
 		_samples = PackedVector3Array(seen.keys())
 	return _samples
+
+
+# Puts a machine's model together from its pieces, stretched to its size.
+func _build_machine(item: String) -> void:
+	const SOLIDS: Dictionary[String, String] = {
+		"box": "block", "cylinder": "cylinder", "cone": "cone", "ball": "sphere",
+	}
+	look = []
+	var stretch: Vector3 = _size / DataFile.to_vector3(Device.info_of(item)["size"])
+	for piece: Dictionary in Items.items()[item]["model"]:
+		var tilt: Vector3 = DataFile.to_vector3(piece.get("tilt", [0, 0, 0])) * (PI / 180.0)
+		var basis: Basis = Basis.from_euler(tilt) * Basis.from_scale(DataFile.to_vector3(piece["size"]))
+		var place: Transform3D = Transform3D(basis, DataFile.to_vector3(piece["at"]))
+		place = Transform3D(Basis.from_scale(stretch), Vector3.ZERO) * place
+		var solid_tris: PackedVector3Array = place * ShapeSolids.triangles(
+			SOLIDS[piece["shape"]], PackedVector2Array()
+		)
+		look.append_array(solid_tris)
+		var color: Color = Color.html(piece["color"]).srgb_to_linear()
+		var finish: int = PartMeshes.FINISHES.find(piece.get("finish", "matte"))
+		for i: int in solid_tris.size():
+			look_colors.append(color)
+			look_kinds.append(Vector2(0, finish))
 
 
 # Cuts a narrow strip off every edge and corner, so that light catches them.

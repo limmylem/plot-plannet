@@ -7,7 +7,7 @@ const REFRESH_SECONDS: float = 0.1
 const KEYS: String = (
 	"Left / right mouse: Place / remove     Wheel: Size     Q: Other side     R T Y: Turn (Shift: back)\n"
 	+ "1-9: Shape     P: Shapes, materials, paint     G: Grid     C: Cut a hole     M: Mirror     F: Fly (Space / Ctrl)\n"
-	+ "X: Select     Ctrl+C / V: Copy / paste     Ctrl+Z / Y: Undo / redo     B: Close"
+	+ "X: Select     Ctrl+C / V: Copy / paste     Ctrl+Z / Y: Undo / redo     L: Power cable     B: Close"
 )
 
 var _world: GameWorld
@@ -63,9 +63,12 @@ func _process(delta: float) -> void:
 	var target: Dictionary = tools.aimed_part()
 	if not target.is_empty():
 		lines.append("Looking at: %s, %s, worth %d %s" % [
-			Parts.shapes()[target["shape"]]["name"].to_lower(), _mass_text(Parts.mass_of(target)),
+			Parts.name_of(target).to_lower(), _mass_text(Parts.mass_of(target)),
 			target["cost"], Items.name_of(target["mat"]).to_lower(),
 		])
+		var status: String = _world.machines.status_of(target["id"])
+		if not status.is_empty():
+			lines.append("%s: %s" % [Parts.name_of(target), status])
 	var count: int = _world.state.builds.count_in(_world.gen.chunk_at(_world.player.position))
 	var most: int = Parts.rules()["parts_per_chunk"]
 	lines.append("Parts in this chunk: %d of %d" % [count, most])
@@ -84,11 +87,18 @@ func _describe(tools: BuildTools) -> String:
 	var line: String = BuildTools.TOOL_NAMES[tools.tool]
 	match tools.tool:
 		BuildTools.Tool.PLACE, BuildTools.Tool.CUT:
-			line += ": %s  %s m" % [Parts.shapes()[tools.draft["shape"]]["name"], " × ".join(sides)]
+			line += ": %s  %s m" % [Parts.name_of(tools.draft), " × ".join(sides)]
 		BuildTools.Tool.SELECT:
 			line += ": click two corners" if tools.selected.is_empty() else (
 				": %d parts. Ctrl+C copies, right mouse removes" % tools.selected.size()
 			)
+		BuildTools.Tool.CABLE:
+			if tools.cable_wire() > 0:
+				line += ": %d copper wire" % tools.cable_wire()
+			elif tools.is_laying_cable():
+				line += ": click the machine to join it to"
+			else:
+				line += ": click two machines. Right mouse takes a cable away"
 		BuildTools.Tool.PAINT:
 			line += ": %s, %s" % [
 				Items.name_of(tools.draft["mat"]), Parts.rules()["finishes"][tools.draft["finish"]].to_lower(),

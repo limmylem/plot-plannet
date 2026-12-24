@@ -6,9 +6,13 @@ extends RefCounted
 ## "color": 0xRRGGBB, "finish", "cost": units}, and for some also "points" (a
 ## drawn outline), "cuts" (holes, as {"shape", "size", "pos", "rot"} seen from the
 ## part) and "mesh" (what is left of the part after its cuts).
+##
+## A machine is a part too, with the shape "device". Its "mat" is the item it's
+## made from, and it costs one of those. What it does is kept in a Device.
 
 const SHAPES_PATH: String = "res://data/shapes.json"
 const RULES_PATH: String = "res://data/building.json"
+const DEVICE: String = "device"
 const FARTHEST_M: float = 100000.0
 
 static var _shapes: Dictionary = {}
@@ -28,7 +32,34 @@ static func rules() -> Dictionary:
 
 
 static func kind_of(shape: String) -> String:
+	if shape == DEVICE:
+		return DEVICE
 	return shapes()[shape]["kind"]
+
+
+static func is_device(part: Dictionary) -> bool:
+	# Requests from friends can hold anything, so look at the type first.
+	var shape: Variant = part.get("shape")
+	return shape is String and shape == DEVICE
+
+
+## True for machines that move or change their look, so they're drawn separately.
+static func is_live(part: Dictionary) -> bool:
+	return is_device(part) and Device.info_of(part["mat"])["kind"] in ["door", "lamp"]
+
+
+static func name_of(part: Dictionary) -> String:
+	return Items.name_of(part["mat"]) if is_device(part) else shapes()[part["shape"]]["name"]
+
+
+## The smallest and largest a machine can be made.
+static func device_limits(item: String) -> Array[Vector3]:
+	var info: Dictionary = Device.info_of(item)
+	var size: Vector3 = DataFile.to_vector3(info["size"])
+	return [
+		(size * float(info["smallest"])).max(Vector3.ONE * float(rules()["smallest_m"])),
+		(size * float(info["largest"])).min(Vector3.ONE * float(rules()["largest_m"])),
+	]
 
 
 static func is_drawn(shape: String) -> bool:
@@ -46,11 +77,15 @@ static func bounds(part: Dictionary) -> AABB:
 
 ## Units of material for a part: 20 for each solid m³, rounded up, at least 1.
 static func cost_of(part: Dictionary) -> int:
+	if is_device(part):
+		return 1
 	return maxi(1, ceili(PartShape.of(part).volume * float(rules()["units_per_m3"]) - 0.002))
 
 
 ## In kilograms.
 static func mass_of(part: Dictionary) -> float:
+	if is_device(part):
+		return Device.info_of(part["mat"])["mass"]
 	return PartShape.of(part).volume * float(Items.materials()[part["mat"]]["density"])
 
 
@@ -66,6 +101,8 @@ static func costs(parts: Array) -> Dictionary[String, int]:
 ## sense. Returns {} if it isn't a possible part. Cuts are worked out again here,
 ## so nobody can send a part that is bigger than what it costs.
 static func clean(raw: Variant, scene: Node) -> Dictionary:
+	if raw is Dictionary and is_device(raw):
+		return _clean_device(raw)
 	var part: Dictionary = _clean_shape(raw)
 	if part.is_empty():
 		return {}
@@ -74,7 +111,9 @@ static func clean(raw: Variant, scene: Node) -> Dictionary:
 	var color: Variant = raw.get("color")
 	if not mat is String or not finish is String or not color is int:
 		return {}
-	if not Items.is_material(mat) or not rules()["finishes"].has(finish):
+	if not Items.is_material(mat) or Items.materials()[mat].get("is_liquid", false):
+		return {}
+	if not rules()["finishes"].has(finish):
 		return {}
 	part["mat"] = mat
 	part["finish"] = finish
@@ -159,6 +198,26 @@ static func is_same_place(a: Dictionary, b: Dictionary) -> bool:
 	)
 
 
+static func _clean_device(raw: Dictionary) -> Dictionary:
+	var like_block: Dictionary = raw.duplicate()
+	like_block["shape"] = "block"
+	for key: String in ["points", "cuts", "mesh"]:
+		like_block.erase(key)
+	like_block["mat"] = "stone"
+	like_block["finish"] = "matte"
+	like_block["color"] = 0xFFFFFF
+	var part: Dictionary = _clean_shape(like_block)
+	var item: Variant = raw.get("mat")
+	if part.is_empty() or not item is String or not Device.is_device(item):
+		return {}
+	var limits: Array[Vector3] = device_limits(item)
+	for axis: int in 3:
+		if part["size"][axis] < limits[0][axis] - 0.002 or part["size"][axis] > limits[1][axis] + 0.002:
+			return {}
+	part.merge({"shape": DEVICE, "mat": item, "finish": "matte", "color": 0xFFFFFF, "cost": 1}, true)
+	return part
+
+
 static func _clean_shape(raw: Variant) -> Dictionary:
 	if not raw is Dictionary:
 		return {}
@@ -209,6 +268,8 @@ static func _reflected(part: Dictionary, flip: Basis) -> Dictionary:
 # Every shape looks the same in a mirror held the right way. This is that way.
 static func _own_mirror(shape: String) -> Basis:
 	match kind_of(shape):
+		DEVICE:
+			return Basis.from_scale(Vector3(-1, 1, 1))
 		"corner_wedge":
 			return Basis(Vector3.BACK, Vector3.UP, Vector3.RIGHT)
 		"cylinder", "cone", "tube", "sphere", "half_sphere", "spin":

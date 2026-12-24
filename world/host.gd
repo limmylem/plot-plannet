@@ -43,13 +43,22 @@ const REQUESTS: Dictionary[String, Array] = {
 	"end_rent": [TYPE_VECTOR2I],
 	"set_access": [TYPE_VECTOR2I, TYPE_STRING, TYPE_INT],
 	"build": [TYPE_ARRAY, TYPE_ARRAY],
+	"cable": [TYPE_INT, TYPE_INT],
+	"cut_cable": [TYPE_INT],
 	"undo": [],
 	"redo": [],
+	"switch": [TYPE_INT],
+	"share": [TYPE_INT, TYPE_BOOL],
+	"put": [TYPE_INT, TYPE_STRING, TYPE_INT],
+	"take": [TYPE_INT, TYPE_STRING, TYPE_INT],
+	"make": [TYPE_INT, TYPE_STRING, TYPE_INT],
+	"cancel": [TYPE_INT, TYPE_INT],
 	"trade_sell": [TYPE_STRING, TYPE_INT],
 	"trade_buy": [TYPE_STRING, TYPE_INT],
 }
 
 var building: BuildHost
+var machines: MachineHost
 
 var _world: GameWorld
 var _state: WorldState
@@ -68,6 +77,7 @@ func _init(world: GameWorld) -> void:
 	_world = world
 	_state = world.state
 	building = BuildHost.new(world, self)
+	machines = MachineHost.new(world, self)
 	_rules = _state.gathering
 	_net = DataFile.load_dict(Session.DATA_PATH)
 	_patience = DataFile.load_dict(Market.DATA_PATH)["blocked_patience_s"]
@@ -126,7 +136,7 @@ func request_dig(player_id: String, center: Vector3) -> String:
 		total += units[id]
 	if total > player.inventory.max_units - player.inventory.units_used():
 		return BACKPACK_FULL
-	start_wait(player_id, "dig", _world.rules.dig_interval(kind, center))
+	start_wait(player_id, "dig", _world.rules.dig_interval(player.held_item(), center))
 
 	for id: String in found:
 		player.leftovers[id] = found[id] + player.leftovers.get(id, 0.0) - units[id]
@@ -152,7 +162,11 @@ func request_chop(player_id: String, chunk: Vector2i, plant_id: int) -> String:
 	if not is_allowed(player_id, trunk):
 		return NOT_ALLOWED
 	var player: PlayerState = _state.player(player_id)
-	if player.inventory.room_for("wood") < int(_rules["tree_wood"]):
+	var gives: Dictionary[String, int] = {"wood": _rules["tree_wood"]}
+	var extra: Dictionary = _world.gen.trees["types"][tree.type].get("also_gives", {})
+	for id: String in extra:
+		gives[id] = extra[id]
+	if not player.inventory.copy().change(gives):
 		return BACKPACK_FULL
 	if is_too_soon(player_id, "chop"):
 		return TOO_FAST
@@ -160,13 +174,13 @@ func request_chop(player_id: String, chunk: Vector2i, plant_id: int) -> String:
 
 	var key: Vector3i = Vector3i(chunk.x, chunk.y, plant_id)
 	var has_axe: bool = Items.tool_kind(player.held_item()) == "axe"
-	var hits: float = _state.chops.get(key, 0.0) + (1.0 if has_axe else float(_rules["hands_speed"]))
+	var hits: float = _state.chops.get(key, 0.0) + (Items.speed_of(player.held_item()) if has_axe else float(_rules["hands_speed"]))
 	if hits < _rules["tree_hits_with_axe"]:
 		_state.set_chops(key, hits)
 		return ""
 	_state.set_chops(key, 0.0)
 	_state.mark_gathered(chunk, plant_id, _state.minutes)
-	player.inventory.add("wood", _rules["tree_wood"])
+	player.inventory.change(gives)
 	_world.plants.refresh(chunk)
 	return ""
 
@@ -251,7 +265,7 @@ func request_select(player_id: String, slot: int) -> String:
 
 
 func request_craft(player_id: String, recipe_id: String) -> String:
-	if not _world.rules.recipes.has(recipe_id):
+	if not _world.rules.recipes.has(recipe_id) or _world.rules.recipes[recipe_id]["station"] != Rules.HANDS:
 		return NOT_POSSIBLE
 	var inventory: Inventory = _state.player(player_id).inventory
 	if not inventory.can_afford(_world.rules.recipes[recipe_id]["needs"]):
@@ -531,6 +545,38 @@ func request_set_access(player_id: String, chunk: Vector2i, person: String, leve
 ## Takes parts away and puts new ones in. Everything in build mode is this.
 func request_build(player_id: String, remove: Array, add: Array) -> String:
 	return building.build(player_id, remove, add)
+
+
+func request_cable(player_id: String, a: int, b: int) -> String:
+	return building.lay_cable(player_id, a, b)
+
+
+func request_cut_cable(player_id: String, number: int) -> String:
+	return building.cut_cable(player_id, number)
+
+
+func request_switch(player_id: String, id: int) -> String:
+	return machines.switch(player_id, id)
+
+
+func request_share(player_id: String, id: int, is_shared: bool) -> String:
+	return machines.share(player_id, id, is_shared)
+
+
+func request_put(player_id: String, id: int, what: String, count: int) -> String:
+	return machines.put(player_id, id, what, count)
+
+
+func request_take(player_id: String, id: int, what: String, count: int) -> String:
+	return machines.take(player_id, id, what, count)
+
+
+func request_make(player_id: String, id: int, recipe: String, count: int) -> String:
+	return machines.make(player_id, id, recipe, count)
+
+
+func request_cancel(player_id: String, id: int, index: int) -> String:
+	return machines.cancel(player_id, id, index)
 
 
 func request_undo(player_id: String) -> String:

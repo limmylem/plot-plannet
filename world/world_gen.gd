@@ -285,6 +285,36 @@ func veins_in_chunk(chunk: Vector2i) -> Array[Vein]:
 	return result
 
 
+## Places on the ground in this chunk where oil comes up.
+func oil_in_chunk(chunk: Vector2i) -> Array[Vector3]:
+	var result: Array[Vector3] = []
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = hash([world_seed, "oil", chunk.x, chunk.y])
+	var luck: float = rng.randf()
+	var x: float = (chunk.x + rng.randf_range(0.1, 0.9)) * chunk_size
+	var z: float = (chunk.y + rng.randf_range(0.1, 0.9)) * chunk_size
+	if not is_inside(x, z) or is_near_post(x, z):
+		return result
+	var column: Column = column_at(x, z)
+	if luck >= landmarks["oil_spots"]["per_chunk"].get(biome_id(column.biome), 0.0):
+		return result
+	if column.height > sea_level + 0.5 and _slope_at(x, z, column.height) < 0.25:
+		result.append(Vector3(x, column.height, z))
+	return result
+
+
+## True if a pump here would stand on an oil spot.
+func is_oil_near(at: Vector3) -> bool:
+	var reach: float = landmarks["oil_spots"]["radius_m"]
+	var near: Vector2i = chunk_at(at)
+	for x: int in range(-1, 2):
+		for z: int in range(-1, 2):
+			for spot: Vector3 in oil_in_chunk(near + Vector2i(x, z)):
+				if Vector2(spot.x - at.x, spot.z - at.z).length() < reach and absf(spot.y - at.y) < 4.0:
+					return true
+	return false
+
+
 ## True inside the lumpy shape of a vein. The ground shader repeats this formula
 ## to colour the ore, so change both together.
 func is_in_vein(position: Vector3, vein: Vein) -> bool:

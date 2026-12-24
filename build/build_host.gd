@@ -4,11 +4,14 @@ extends RefCounted
 ## are all the same thing: some parts go away and others appear, and either all
 ## of it happens or nothing does.
 
+const WIRE: String = "copper_wire"
 const NOT_HELD: String = "Not connected: it has to touch the ground or another part"
 const NO_MATERIALS: String = "You need %d more %s"
 const TOO_MANY: String = "This plot is full: %d parts is the most"
 const IN_THE_WAY: String = "Someone is standing there"
 const CHANGED: String = "That was changed since, so it can't be undone"
+const NOT_EMPTY: String = "Empty the %s first"
+const NO_PLUG: String = "Cables join machines that make, use or store power"
 const NOTHING_LEFT: String = "Nothing to %s"
 
 
@@ -16,6 +19,9 @@ const NOTHING_LEFT: String = "Nothing to %s"
 class Step:
 	var removed: Array = []
 	var added: Array = []
+	## Cables that were taken away and laid, by number.
+	var cut: Dictionary[int, Dictionary] = {}
+	var laid: Dictionary[int, Dictionary] = {}
 	## Loose sections that this made, with the ids of their parts.
 	var fallen: Dictionary[int, Array] = {}
 
@@ -57,11 +63,49 @@ func build(player_id: String, remove: Array, add: Array) -> String:
 	for part: Dictionary in added:
 		part["id"] = _state.new_id()
 	var step: Step = Step.new()
-	var reason: String = _do(player_id, ids, added, [], step)
+	return _finish(player_id, _do(player_id, ids, added, [], step), step)
+
+
+func _finish(player_id: String, reason: String, step: Step) -> String:
 	if reason.is_empty():
 		_push(_undo, player_id, step)
 		_redo.erase(player_id)
 	return reason
+
+
+## Joins two machines with a power cable, as one step.
+func lay_cable(player_id: String, a: int, b: int) -> String:
+	var ends: Array[Dictionary] = [_state.part_now(a), _state.part_now(b)]
+	if a == b or ends[0].is_empty() or ends[1].is_empty():
+		return Host.NOT_POSSIBLE
+	for id: int in [a, b]:
+		if not _state.devices.has(id) or not _state.devices[id].has_plug():
+			return NO_PLUG
+		if _state.cables_at(id).size() >= int(Device.rules()["cables_per_machine"]):
+			return "No more cables fit on that"
+		for number: int in _state.cables_at(id):
+			if a in _state.cables[number].values() and b in _state.cables[number].values():
+				return "Those are joined already"
+	var wire: int = cable_wire(ends[0], ends[1])
+	if wire > int(Device.rules()["longest_cable_m"]) * int(Device.rules()["wire_per_m"]):
+		return "Too far apart: %d m is the longest cable" % Device.rules()["longest_cable_m"]
+	var step: Step = Step.new()
+	step.laid[_state.new_id()] = {"a": a, "b": b, "wire": wire}
+	return _finish(player_id, _do(player_id, {}, [], [], step), step)
+
+
+func cut_cable(player_id: String, number: int) -> String:
+	if not _state.cables.has(number):
+		return Host.NOT_POSSIBLE
+	var step: Step = Step.new()
+	step.cut[number] = _state.cables[number]
+	return _finish(player_id, _do(player_id, {}, [], [], step), step)
+
+
+## Copper wire needed between two machines.
+static func cable_wire(a: Dictionary, b: Dictionary) -> int:
+	var length: float = MachineView.plug_of(a).distance_to(MachineView.plug_of(b))
+	return maxi(1, ceili(length * float(Device.rules()["wire_per_m"])))
 
 
 func undo(player_id: String) -> String:
@@ -97,6 +141,17 @@ func _turn_back(
 			return CHANGED
 		ids[part["id"]] = true
 	var step: Step = Step.new()
+	for number: int in old.laid:
+		if _state.cables.has(number):
+			step.cut[number] = _state.cables[number]
+	for number: int in old.cut:
+		# Only if both machines are there, or come back in this same step.
+		if [old.cut[number]["a"], old.cut[number]["b"]].all(
+			func(id: int) -> bool: return _state.devices.has(id) or old.removed.any(
+				func(part: Dictionary) -> bool: return part["id"] == id
+			)
+		):
+			step.laid[number] = old.cut[number]
 	var reason: String = _do(player_id, ids, old.removed, _still_fallen(old), step)
 	if reason.is_empty():
 		from[player_id].pop_back()
@@ -136,14 +191,21 @@ func _do(
 		if not _state.parts.has(id):
 			return Host.NOT_POSSIBLE
 		removed.append(_state.parts[id])
+	for id: int in ids:
+		for number: int in _state.cables_at(id):
+			step.cut[number] = _state.cables[number]
 	var back: Array = []
 	for number: int in lifted:
 		back.append_array(_state.loose[number]["parts"])
 	var reason: String = _why_not_here(player_id, removed + added + back)
 	if reason.is_empty():
+		reason = _why_not_wire(player_id, step)
+	if reason.is_empty():
+		reason = _why_not_empty(ids)
+	if reason.is_empty():
 		reason = _why_not_fit(player_id, ids, added + back)
 	if reason.is_empty():
-		reason = _why_not_pay(player_id, removed, added)
+		reason = _why_not_pay(player_id, removed, added, step)
 	if not reason.is_empty():
 		return reason
 	var all_new: Array = added + back
@@ -159,12 +221,22 @@ func _do(
 			neighbours[other] = true
 	for part: Dictionary in all_new:
 		neighbours[part["id"]] = true
-	_pay(player_id, removed, added)
+	_pay(player_id, removed, added, step)
+	for number: int in step.cut:
+		_state.set_cable(number, {})
 	for number: int in lifted:
 		_state.set_loose(number, {})
 	_state.change(ids.keys(), all_new)
 	for i: int in all_new.size():
 		_state.set_welds(all_new[i]["id"], links["welds"][i], links["grounded"][i])
+	for id: int in ids:
+		if _state.devices.has(id):
+			_state.set_device(id, null)
+	for part: Dictionary in added:
+		if Parts.is_device(part):
+			_state.set_device(part["id"], Device.new(part["id"], part["mat"]))
+	for number: int in step.laid:
+		_state.set_cable(number, step.laid[number])
 	step.removed = removed
 	step.added = added
 	step.fallen = _let_fall(neighbours.keys())
@@ -212,10 +284,21 @@ func _remove_loose(player_id: String, ids: Dictionary[int, bool]) -> String:
 		return Host.NOT_POSSIBLE
 	var reason: String = _why_not_here(player_id, places)
 	if reason.is_empty():
-		reason = _why_not_pay(player_id, gone, [])
+		reason = _why_not_empty(ids)
+	var step: Step = Step.new()
+	for id: int in ids:
+		for cable: int in _state.cables_at(id):
+			step.cut[cable] = _state.cables[cable]
+	if reason.is_empty():
+		reason = _why_not_pay(player_id, gone, [], step)
 	if not reason.is_empty():
 		return reason
-	_pay(player_id, gone, [])
+	_pay(player_id, gone, [], step)
+	for cable: int in step.cut:
+		_state.set_cable(cable, {})
+	for id: int in ids:
+		if _state.devices.has(id):
+			_state.set_device(id, null)
 	_host.start_wait(player_id, "build", _rules["interval_s"])
 	# What's left may hang together in more than one piece.
 	var pieces: Array[Array] = _pieces(left)
@@ -275,6 +358,30 @@ func _why_not_here(player_id: String, parts: Array) -> String:
 	return ""
 
 
+# Both ends of every cable near enough and on land where this player may build.
+func _why_not_wire(player_id: String, step: Step) -> String:
+	var eye: Vector3 = _world.eye_of(player_id)
+	for cables: Dictionary in [step.cut, step.laid]:
+		for cable: Dictionary in cables.values():
+			for id: int in [cable["a"], cable["b"]]:
+				var part: Dictionary = _state.part_now(id)
+				if part.is_empty():
+					continue
+				if eye.distance_to(part["pos"]) > float(_rules["host_reach_m"]):
+					return Host.TOO_FAR
+				if not _host.is_allowed(player_id, part["pos"]):
+					return Host.NOT_ALLOWED
+	return ""
+
+
+# Taking a machine away must never lose what's in it.
+func _why_not_empty(ids: Dictionary[int, bool]) -> String:
+	for id: int in ids:
+		if _state.devices.has(id) and _state.devices[id].is_holding():
+			return NOT_EMPTY % Items.name_of(_state.devices[id].item).to_lower()
+	return ""
+
+
 func _why_not_fit(player_id: String, ids: Dictionary[int, bool], new_parts: Array) -> String:
 	var counts: Dictionary[Vector2i, int] = {}
 	for part: Dictionary in new_parts:
@@ -297,35 +404,27 @@ func _why_not_fit(player_id: String, ids: Dictionary[int, bool], new_parts: Arra
 	return ""
 
 
-func _why_not_pay(player_id: String, removed: Array, added: Array) -> String:
+func _why_not_pay(player_id: String, removed: Array, added: Array, step: Step) -> String:
 	var bag: Inventory = _world.state.player(player_id).inventory
-	var change: Dictionary[String, int] = _change(removed, added)
-	var total: int = bag.units_used()
+	var change: Dictionary[String, int] = _change(removed, added, step)
 	for id: String in change:
-		total += change[id]
 		if bag.count_of(id) + change[id] < 0:
 			return NO_MATERIALS % [-change[id] - bag.count_of(id), Items.name_of(id).to_lower()]
-	if total > bag.max_units and total > bag.units_used():
-		return Host.BACKPACK_FULL
-	return ""
+	return "" if bag.copy().change(change) else Host.BACKPACK_FULL
 
 
-func _pay(player_id: String, removed: Array, added: Array) -> void:
-	var bag: Inventory = _world.state.player(player_id).inventory
-	var change: Dictionary[String, int] = _change(removed, added)
-	# Out first, so that what comes in always fits.
-	for id: String in change:
-		if change[id] < 0:
-			bag.remove(id, -change[id])
-	for id: String in change:
-		if change[id] > 0:
-			bag.add(id, change[id])
+func _pay(player_id: String, removed: Array, added: Array, step: Step) -> void:
+	_world.state.player(player_id).inventory.change(_change(removed, added, step))
 
 
 # What a player's bag gains, and with numbers below zero, loses.
-func _change(removed: Array, added: Array) -> Dictionary[String, int]:
+func _change(removed: Array, added: Array, step: Step) -> Dictionary[String, int]:
 	var change: Dictionary[String, int] = Parts.costs(removed)
 	var costs: Dictionary[String, int] = Parts.costs(added)
 	for id: String in costs:
 		change[id] = change.get(id, 0) - costs[id]
+	for cable: Dictionary in step.cut.values():
+		change[WIRE] = change.get(WIRE, 0) + int(cable["wire"])
+	for cable: Dictionary in step.laid.values():
+		change[WIRE] = change.get(WIRE, 0) - int(cable["wire"])
 	return change

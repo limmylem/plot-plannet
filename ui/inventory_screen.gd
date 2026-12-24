@@ -62,15 +62,9 @@ func refresh() -> void:
 				"Drop", true, _drop_material.bind(id)
 			)
 	_clear(_recipes)
-	for recipe: Dictionary in _world.rules.recipes.values():
-		var needs: PackedStringArray = []
-		for id: String in recipe["needs"]:
-			needs.append("%d %s" % [recipe["needs"][id], Items.name_of(id).to_lower()])
-		var title: String = Items.name_of(recipe["id"])
-		if recipe["makes"] > 1:
-			title += " × %d" % recipe["makes"]
+	for recipe: Dictionary in _world.rules.recipes_for(Rules.HANDS):
 		_add_button(
-			_add_row(_recipes, recipe["id"], "%s\n%s" % [title, ", ".join(needs)]), "Make",
+			_add_row(_recipes, recipe["id"], MachineScreen.recipe_text(recipe, inventory)), "Make",
 			inventory.can_afford(recipe["needs"]), _craft.bind(recipe["id"])
 		)
 

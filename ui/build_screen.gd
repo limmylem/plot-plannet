@@ -45,6 +45,7 @@ func refresh() -> void:
 	var tools: Control = _add_grid(_choices, 4)
 	for tool: int in [
 		BuildTools.Tool.PLACE, BuildTools.Tool.PAINT, BuildTools.Tool.CUT, BuildTools.Tool.SELECT,
+		BuildTools.Tool.CABLE,
 	]:
 		_add_choice(
 			tools, BuildTools.TOOL_NAMES[tool], _tools.tool == tool,
@@ -54,6 +55,18 @@ func refresh() -> void:
 	var shapes: Control = _add_grid(_choices, 3)
 	for id: String in Parts.shapes():
 		_add_choice(shapes, Parts.shapes()[id]["name"], draft["shape"] == id, _choose_shape.bind(id))
+	var owned: Array[String] = []
+	for slot: Dictionary in _me().inventory.slots:
+		if not slot.is_empty() and Device.is_device(slot["id"]) and slot["id"] not in owned:
+			owned.append(slot["id"])
+	if not owned.is_empty():
+		_add_label(_choices, "Machines you have", 24)
+		var machines: Control = _add_grid(_choices, 2)
+		for id: String in owned:
+			_add_choice(
+				machines, "%s  %d" % [Items.name_of(id), _me().inventory.count_of(id)],
+				draft["shape"] == Parts.DEVICE and draft["mat"] == id, _tools.choose_machine.bind(id)
+			)
 	_add_label(_choices, "Turn step", 24)
 	var turns: Control = _add_grid(_choices, 3)
 	for step: float in Parts.rules()["turns_deg"]:
@@ -66,6 +79,8 @@ func refresh() -> void:
 	_add_label(_look, "Material", 24)
 	var materials: Control = _add_grid(_look, 3)
 	for id: String in Items.materials():
+		if Items.materials()[id].get("is_liquid", false):
+			continue
 		var count: int = _me().inventory.count_of(id)
 		if count > 0 or id == draft["mat"] or id in ["wood", "stone"]:
 			_add_choice(

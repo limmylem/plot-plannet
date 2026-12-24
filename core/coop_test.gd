@@ -45,6 +45,9 @@ func _ready() -> void:
 	var kept: String = JSON.stringify(bag.materials)
 	_check(_said.get("BAG", "") == kept, "both agree on the bag")
 	_check(bag.count_of("gold") == 0, "no free gold")
+	var chest: Device = _world.state.builds.devices[machine_in(_world, "chest")]
+	_check(chest.store.count_of("stone") == 7, "the chest has what the other player put in")
+	_check(_world.host.machines.total["used"] > 1.0, "their cranking gave the lamp power")
 	_check(_other_player().money == 98000, "both agree on the money")
 	_check(_world.state.land.owner_of(_plot) == GameWorld.LOCAL_PLAYER, "the plot is still the host's")
 	_check(await _until(func() -> bool: return Net.peers.is_empty()), "the host notices them leave")
@@ -93,6 +96,14 @@ static func builds_fingerprint(world: GameWorld) -> String:
 	for number: int in builds.loose:
 		for part: Dictionary in builds.loose[number]["parts"]:
 			lines.append("%d %s" % [number, var_to_str(part)])
+	for id: int in builds.devices:
+		# Without what changes all the time.
+		var data: Dictionary = builds.devices[id].to_data()
+		for key: String in ["power", "network", "wound", "progress"]:
+			data.erase(key)
+		lines.append("%d %s" % [id, var_to_str(data)])
+	for number: int in builds.cables:
+		lines.append("%d %s" % [number, var_to_str(builds.cables[number])])
 	lines.sort()
 	return "%d of them, %d" % [lines.size(), hash("\n".join(lines))]
 
@@ -123,6 +134,42 @@ func _change_the_world() -> void:
 	var refusal: String = _build(_away(6.0) + Vector3(0, 3.0, 0), Vector3(2, 0.2, 2))
 	_check(refusal.is_empty(), "builds a platform %s" % refusal)
 	await get_tree().create_timer(1.5).timeout
+	_set_up_machines()
+
+
+# A lamp and a crank on a small floor, joined with a cable, a chest and a bench.
+func _set_up_machines() -> void:
+	var bag: Inventory = _world.state.player(GameWorld.LOCAL_PLAYER).inventory
+	bag.add("wood", 200)
+	_check(_build(_away(-3.0) + Vector3(0, 0.3, 0), Vector3(3, 1, 3)).is_empty(), "builds a floor")
+	var floor_at: Vector3 = _world.state.builds.parts[_world.state.builds.parts.keys()[-1]]["pos"]
+	var places: Dictionary[String, Vector3] = {
+		"hand_crank": Vector3(-1, 0, -1), "lamp": Vector3(1, 0, -1), "chest": Vector3(-0.8, 0, 1),
+		"workbench": Vector3(0.7, 0, 0.6),
+	}
+	for item: String in places:
+		var size: Vector3 = DataFile.to_vector3(Device.info_of(item)["size"])
+		_world.host._ready_at.clear()
+		bag.add(item, 1)
+		var reason: String = _world.host.handle(GameWorld.LOCAL_PLAYER, "build", [[], [{
+			"shape": Parts.DEVICE, "mat": item, "size": size, "rot": Quaternion.IDENTITY, "color": 0,
+			"pos": floor_at + places[item] + Vector3.UP * (0.5 + size.y / 2.0), "finish": "matte",
+		}]])
+		_check(reason.is_empty(), "places a %s %s" % [item, reason])
+	bag.add("copper_wire", 10)
+	_world.host._ready_at.clear()
+	var refusal: String = _world.host.handle(
+		GameWorld.LOCAL_PLAYER, "cable", [machine_in(_world, "hand_crank"), machine_in(_world, "lamp")]
+	)
+	_check(refusal.is_empty(), "joins them with a cable %s" % refusal)
+
+
+## The id of the machine made from this item, or 0.
+static func machine_in(world: GameWorld, item: String) -> int:
+	for id: int in world.state.builds.devices:
+		if world.state.builds.devices[id].item == item:
+			return id
+	return 0
 
 
 # Takes the plot beside the start, for the other player to visit.

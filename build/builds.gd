@@ -28,6 +28,8 @@ var _changed_sections: Dictionary[Vector3i, bool] = {}
 ## Part id to its physics body and the shape it uses.
 var _bodies: Dictionary[int, Array] = {}
 var _ids: Dictionary[RID, int] = {}
+## Open doors are solid where they swung to: part id to its body.
+var _leaves: Dictionary[int, RID] = {}
 var _solid_chunks: Dictionary[Vector2i, bool] = {}
 var _to_make_solid: Array[int] = []
 var _bench_space: RID
@@ -39,6 +41,7 @@ func setup(world: GameWorld) -> void:
 	_rules = Parts.rules()
 	_bench_space = PhysicsServer3D.space_create()
 	state.changed.connect(_on_changed)
+	state.device_changed.connect(_on_device_changed)
 	for section: Vector3i in state.sections:
 		_changed_sections[section] = true
 	add_child(loose)
@@ -238,6 +241,24 @@ func _add_body(id: int) -> void:
 	var body: RID = _make_body(part, get_world_3d().space)
 	_bodies[id] = [body, PartShape.of(part)]
 	_ids[body] = id
+	if state.devices.has(id) and state.devices[id].is_open:
+		# Still there for whatever is welded to it, but free to walk through.
+		PhysicsServer3D.body_set_collision_layer(body, PART_LAYER)
+		var leaf: RID = _make_body(part, get_world_3d().space)
+		PhysicsServer3D.body_set_collision_layer(leaf, 1)
+		PhysicsServer3D.body_set_state(
+			leaf, PhysicsServer3D.BODY_STATE_TRANSFORM, Parts.place_of(part) * MachineView.swing(part, 1.0)
+		)
+		_leaves[id] = leaf
+		_ids[leaf] = id
+
+
+# A door that opened or closed is solid somewhere else now.
+func _on_device_changed(id: int) -> void:
+	var is_open: bool = state.devices.has(id) and state.devices[id].is_open
+	if _bodies.has(id) and is_open != _leaves.has(id):
+		_remove_body(id)
+		_add_body(id)
 
 
 func _make_body(part: Dictionary, space: RID) -> RID:
@@ -252,6 +273,10 @@ func _make_body(part: Dictionary, space: RID) -> RID:
 
 
 func _remove_body(id: int) -> void:
+	if _leaves.has(id):
+		_ids.erase(_leaves[id])
+		PhysicsServer3D.free_rid(_leaves[id])
+		_leaves.erase(id)
 	if _bodies.has(id):
 		var body: RID = _bodies[id][0]
 		_ids.erase(body)
@@ -293,7 +318,8 @@ func _update_meshes() -> void:
 		_changed_sections.erase(at)
 		var parts: Array = []
 		for id: int in state.sections.get(at, {}):
-			parts.append(state.parts[id])
+			if not Parts.is_live(state.parts[id]):
+				parts.append(state.parts[id])
 		var origin: Vector3 = section.node.position
 		section.task = WorkerThreadPool.add_task(
 			func() -> void: section.joined = PartMeshes.join(parts, origin)

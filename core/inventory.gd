@@ -25,6 +25,17 @@ func units_used() -> int:
 	return total
 
 
+## The same things in a bag of the same size, to try something out.
+func copy() -> Inventory:
+	var twin: Inventory = Inventory.new(max_units, slots.size())
+	twin.load_data(to_data())
+	return twin
+
+
+func is_empty() -> bool:
+	return materials.is_empty() and slots.all(func(slot: Dictionary) -> bool: return slot.is_empty())
+
+
 func count_of(id: String) -> int:
 	if Items.is_material(id):
 		return materials.get(id, 0)
@@ -106,6 +117,26 @@ func can_afford(needs: Dictionary) -> bool:
 		if count_of(id) < int(needs[id]):
 			return false
 	return true
+
+
+## Makes many changes at once, or none of them. Numbers below zero are taken out,
+## which happens first.
+func change(changes: Dictionary[String, int]) -> bool:
+	var before: Dictionary = to_data()
+	set_block_signals(true)
+	var worked: bool = true
+	for wants_out: bool in [true, false]:
+		for id: String in changes:
+			if changes[id] < 0 and wants_out:
+				worked = worked and remove(id, -changes[id])
+			elif changes[id] > 0 and not wants_out:
+				worked = worked and add(id, changes[id])
+	if not worked:
+		load_data(before)
+	set_block_signals(false)
+	if worked:
+		changed.emit()
+	return worked
 
 
 ## Swaps the ingredients for the result, or changes nothing.

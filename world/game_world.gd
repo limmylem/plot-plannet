@@ -34,6 +34,8 @@ var plants: Plants
 var ores: OreMap
 var drops: Drops
 var builds: Builds = Builds.new()
+var machines: MachineView = MachineView.new()
+var oil_spots: OilSpots = OilSpots.new()
 var borders: Borders = Borders.new()
 var terrain: VoxelLodTerrain
 var is_loaded: bool = false
@@ -63,6 +65,7 @@ var _failed_leave_ms: int = -1000000
 @onready var trade_screen: TradeScreen = %TradeScreen
 @onready var plot_screen: PlotScreen = %PlotScreen
 @onready var build_screen: BuildScreen = %BuildScreen
+@onready var machine_screen: MachineScreen = %MachineScreen
 
 
 func _ready() -> void:
@@ -100,6 +103,10 @@ func _ready() -> void:
 	add_child(builds)
 	builds.setup(self)
 	builds.make_solid_near(player.position)
+	add_child(machines)
+	machines.setup(self)
+	add_child(oil_spots)
+	oil_spots.setup(gen)
 	for at: Transform3D in gen.posts:
 		var post: TradingPost = TradingPost.new(gen.landmarks["trading_post"])
 		post.transform = at
@@ -125,6 +132,7 @@ func _ready() -> void:
 	add_child(build_tools)
 	build_tools.setup(self)
 	build_screen.setup(self)
+	machine_screen.setup(self)
 	is_loaded = true
 	player.is_active = true
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -171,6 +179,9 @@ func _process(delta: float) -> void:
 		_free_stuck_players()
 	borders.update_around(player.position, player.tools.is_holding_flag() or plot_screen.visible or build_tools.is_on)
 	sky.clock.set_total(state.minutes)
+	if host != null and is_loaded:
+		host.machines.pass_time(delta)
+	oil_spots.update_around(player.position)
 	if ores.show_around(player.position):
 		_ground_material.set_shader_parameter("ore_count", ores.count)
 	plants.update_around(player.position)

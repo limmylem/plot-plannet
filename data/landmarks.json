@@ -1,5 +1,6 @@
 {
   "format": 1,
+  "oil_spots": {"per_chunk": {"desert": 0.3, "swamp": 0.35}, "radius_m": 1.8, "color": "#141018"},
   "trading_post": {
     "spread_chunks": 25,
     "keep_away_from_start_chunks": 5,

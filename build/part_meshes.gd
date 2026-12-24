@@ -27,6 +27,10 @@ static func join(parts: Array, origin: Vector3) -> Array[Array]:
 			points.append_array(Transform3D(turn, part["pos"] - origin) * shape.look)
 			normals.append_array(Transform3D(turn, Vector3.ZERO) * shape.look_normals)
 			grain.append_array(shape.look_grain)
+			if not shape.look_colors.is_empty():
+				kinds.append_array(shape.look_kinds)
+				colors.append_array(shape.look_colors)
+				continue
 			var kind: PackedVector2Array = []
 			kind.resize(count)
 			kind.fill(Vector2(

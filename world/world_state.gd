@@ -9,7 +9,7 @@ signal tree_chopped(tree: Vector3i, hits: float)
 signal drop_changed(number: int)
 
 ## Raise this when the saved layout changes, and add a step to _upgrade.
-const FORMAT: int = 4
+const FORMAT: int = 5
 const SETTINGS_PATH: String = "res://data/saving.json"
 const GATHERING_PATH: String = "res://data/gathering.json"
 const TIME_PATH: String = "res://data/time.json"
@@ -258,6 +258,10 @@ static func _upgrade(part: Dictionary, part_name: String) -> bool:
 			part["next_part"] = 1
 		elif part_name.begins_with(REGION_PREFIX):
 			part["builds"] = {}
+	if format <= 4 and part_name.begins_with(REGION_PREFIX) and not part["builds"].is_empty():
+		# Format 5 added machines and power cables.
+		part["builds"]["devices"] = {}
+		part["builds"]["cables"] = {}
 	part["format"] = FORMAT
 	return true
 

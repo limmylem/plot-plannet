@@ -128,6 +128,13 @@ func _show_target() -> void:
 	if tools.is_holding_flag():
 		_hint.text = "Left mouse: Look at this plot"
 		return
+	var machine: int = tools.looked_at_machine()
+	if machine > 0:
+		_hint.text = _describe_machine(machine)
+		return
+	if Device.is_device(_world.state.player(GameWorld.LOCAL_PLAYER).held_item()):
+		_hint.text = "Left mouse: Place it"
+		return
 	if tools.is_looking_at_post():
 		_hint.text = "E: Trade"
 		return
@@ -144,6 +151,23 @@ func _show_target() -> void:
 		var ore: String = _world.ores.ore_at(hit["position"])
 		if not ore.is_empty():
 			_hint.text = Items.name_of(ore)
+
+
+func _describe_machine(id: int) -> String:
+	var device: Device = _world.state.builds.devices.get(id)
+	if device == null:
+		return ""
+	var lines: PackedStringArray = [Items.name_of(device.item)]
+	var status: String = _world.machines.status_of(id)
+	if not status.is_empty():
+		lines.append(status)
+	var action: String = _world.machines.action_for(id)
+	if not action.is_empty():
+		var key_line: String = "E: %s" % action
+		if device.kind() in ["door", "lamp", "crank"]:
+			key_line += "     Shift + E: More"
+		lines.append(key_line)
+	return "\n".join(lines)
 
 
 func _show_slots() -> void:

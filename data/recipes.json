@@ -1,9 +1,58 @@
 {
   "format": 1,
   "hands": [
-    {"id": "stone_axe", "makes": 1, "needs": {"wood": 5, "stone": 5, "fibre": 3}},
-    {"id": "stone_pick", "makes": 1, "needs": {"wood": 5, "stone": 5, "fibre": 3}},
-    {"id": "stone_shovel", "makes": 1, "needs": {"wood": 5, "stone": 5, "fibre": 3}},
-    {"id": "torch", "makes": 2, "needs": {"wood": 2, "fibre": 2}}
+    {"id": "stone_axe", "makes": 1, "seconds": 0, "needs": {"wood": 5, "stone": 5, "fibre": 3}},
+    {"id": "stone_pick", "makes": 1, "seconds": 0, "needs": {"wood": 5, "stone": 5, "fibre": 3}},
+    {"id": "stone_shovel", "makes": 1, "seconds": 0, "needs": {"wood": 5, "stone": 5, "fibre": 3}},
+    {"id": "torch", "makes": 2, "seconds": 0, "needs": {"wood": 2, "fibre": 2}},
+    {"id": "campfire", "makes": 1, "seconds": 0, "needs": {"wood": 10, "stone": 8}},
+    {"id": "workbench", "makes": 1, "seconds": 0, "needs": {"wood": 40, "stone": 10}}
+  ],
+  "workbench": [
+    {"id": "iron_axe", "makes": 1, "seconds": 6, "needs": {"wood": 5, "iron": 8}},
+    {"id": "iron_pick", "makes": 1, "seconds": 6, "needs": {"wood": 5, "iron": 8}},
+    {"id": "iron_shovel", "makes": 1, "seconds": 6, "needs": {"wood": 5, "iron": 8}},
+    {"id": "hinge", "makes": 1, "seconds": 2, "needs": {"iron": 2}},
+    {"id": "wheel_axle", "makes": 1, "seconds": 2, "needs": {"iron": 2}},
+    {"id": "copper_wire", "makes": 10, "seconds": 2, "needs": {"copper": 1}},
+    {"id": "chest", "makes": 1, "seconds": 5, "needs": {"wood": 30, "iron": 2}},
+    {"id": "door", "makes": 1, "seconds": 5, "needs": {"wood": 15, "hinge": 2}},
+    {"id": "lamp", "makes": 1, "seconds": 4, "needs": {"glass": 2, "copper": 1, "iron": 1}},
+    {"id": "furnace", "makes": 1, "seconds": 10, "needs": {"stone": 80}},
+    {"id": "hand_crank", "makes": 1, "seconds": 8, "needs": {"wood": 10, "iron": 8, "copper": 6}},
+    {"id": "machine_workshop", "makes": 1, "seconds": 15, "needs": {"iron": 80, "copper": 40}}
+  ],
+  "furnace": [
+    {"id": "steel", "makes": 4, "seconds": 8, "needs": {"iron": 4, "coal": 1}},
+    {"id": "glass", "makes": 1, "seconds": 1.5, "needs": {"sand": 2}},
+    {"id": "brick", "makes": 1, "seconds": 1.5, "needs": {"clay": 1}}
+  ],
+  "machine_workshop": [
+    {"id": "small_motor", "makes": 1, "seconds": 6, "needs": {"iron": 6, "copper": 8}},
+    {"id": "wheel", "makes": 1, "seconds": 5, "needs": {"iron": 4, "rubber": 6}},
+    {"id": "coal_generator", "makes": 1, "seconds": 15, "needs": {"iron": 30, "copper": 10, "small_motor": 1}},
+    {"id": "water_wheel", "makes": 1, "seconds": 12, "needs": {"wood": 60, "iron": 10, "small_motor": 1}},
+    {"id": "wind_turbine", "makes": 1, "seconds": 15, "needs": {"steel": 20, "copper": 10, "small_motor": 1}},
+    {"id": "steel_axe", "makes": 1, "seconds": 8, "needs": {"wood": 5, "steel": 10}},
+    {"id": "steel_pick", "makes": 1, "seconds": 8, "needs": {"wood": 5, "steel": 10}},
+    {"id": "steel_shovel", "makes": 1, "seconds": 8, "needs": {"wood": 5, "steel": 10}},
+    {"id": "arc_furnace", "makes": 1, "seconds": 20, "needs": {"steel": 40, "brick": 40, "copper": 20}},
+    {"id": "electronics_lab", "makes": 1, "seconds": 20, "needs": {"steel": 40, "glass": 60}},
+    {"id": "pump", "makes": 1, "seconds": 15, "needs": {"steel": 20, "small_motor": 1}},
+    {"id": "refinery", "makes": 1, "seconds": 20, "needs": {"steel": 40, "copper": 20, "small_motor": 1}}
+  ],
+  "arc_furnace": [
+    {"id": "silicon", "makes": 1, "seconds": 3, "needs": {"sand": 2, "coal": 1}}
+  ],
+  "refinery": [
+    {"id": "plastic", "makes": 1, "seconds": 2, "needs": {"oil": 2}}
+  ],
+  "electronics_lab": [
+    {"id": "circuit_board", "makes": 1, "seconds": 5, "needs": {"copper": 2, "plastic": 1, "silicon": 1}},
+    {"id": "processor", "makes": 1, "seconds": 10, "needs": {"circuit_board": 2, "silicon": 4, "gold": 1}},
+    {"id": "screen", "makes": 1, "seconds": 8, "needs": {"glass": 4, "circuit_board": 1}},
+    {"id": "antenna", "makes": 1, "seconds": 5, "needs": {"copper": 3, "circuit_board": 1}},
+    {"id": "battery", "makes": 1, "seconds": 10, "needs": {"lithium": 3, "copper": 2, "plastic": 2}},
+    {"id": "solar_panel", "makes": 1, "seconds": 12, "needs": {"glass": 6, "silicon": 4, "copper": 2}}
   ]
 }

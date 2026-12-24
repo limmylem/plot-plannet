@@ -61,11 +61,47 @@ func _first_visit() -> void:
 	_check(not _world.is_solid(spot), "the hole isn't here")
 	await _say("DUG %s" % var_to_str(spot))
 
+	await _use_machines()
 	await _build_things()
 	await _visit_plot()
 	await _cheat()
 	await _say("AFTER %s" % CoopTest.builds_fingerprint(_world))
 	await _say("BAG %s" % JSON.stringify(bag.materials))
+
+
+# Winds the crank until the lamp shines, uses the chest, and makes something.
+func _use_machines() -> void:
+	var devices: Dictionary[int, Device] = _world.state.builds.devices
+	var crank: int = CoopTest.machine_in(_world, "hand_crank")
+	var lamp: int = CoopTest.machine_in(_world, "lamp")
+	var chest: int = CoopTest.machine_in(_world, "chest")
+	var bench: int = CoopTest.machine_in(_world, "workbench")
+	_check(crank > 0 and lamp > 0 and chest > 0 and bench > 0, "can't see the machines")
+	if crank == 0 or lamp == 0 or chest == 0 or bench == 0:
+		return
+	var home: Vector3 = _world.player.position
+	var middle: Vector3 = _world.state.builds.parts[lamp]["pos"]
+	var beside: Vector3 = (home - middle) * Vector3(1, 0, 1)
+	_world.player.is_flying = true
+	await _walk_to(middle + beside.normalized() * 1.2)
+	_check(devices[lamp].power < 0.01, "the lamp shines without power")
+	_check(_world.machines.problem_with(lamp).begins_with("No power"), "doesn't say there's no power")
+	_world.ask("switch", [crank])
+	await get_tree().create_timer(1.0).timeout
+	_check(devices[lamp].power > 0.99, "the lamp stays dark")
+	var stone: int = _bag().count_of("stone")
+	_world.ask("put", [chest, "stone", 10])
+	await get_tree().create_timer(0.5).timeout
+	_check(devices[chest].store.count_of("stone") == 10, "nothing in the chest")
+	_world.ask("take", [chest, "stone", 3])
+	await get_tree().create_timer(0.5).timeout
+	_check(_bag().count_of("stone") == stone - 7, "the chest gave the wrong amount")
+	_world.ask("make", [bench, "battery", 1])
+	_world.ask("make", [bench, "hinge", 1])
+	await get_tree().create_timer(0.5).timeout
+	_check(devices[bench].jobs.is_empty(), "made something out of nothing")
+	_world.player.is_flying = false
+	await _walk_to(home)
 
 
 # Builds, undoes, redoes and removes a block, then cuts the leg off the host's
@@ -87,11 +123,11 @@ func _build_things() -> void:
 	_check(_bag().count_of("stone") == stone, "didn't get everything back")
 	var wood: int = _bag().count_of("wood")
 	for id: int in builds.parts.keys():
-		if builds.grounded.has(id):
+		if builds.grounded.has(id) and Vector3(builds.parts[id]["size"]).x < 0.5:
 			_world.ask("build", [[id], []])
 	await get_tree().create_timer(2.5).timeout
 	_check(_bag().count_of("wood") == wood + 4, "the leg gave %d wood" % (_bag().count_of("wood") - wood))
-	_check(builds.parts.is_empty() and builds.loose.size() == 1, "the platform didn't come loose")
+	_check(builds.parts.size() == count - 2 and builds.loose.size() == 1, "the platform didn't come loose")
 	if builds.loose.size() == 1:
 		var fallen: Transform3D = builds.loose.values()[0]["move"]
 		var part: Dictionary = builds.loose.values()[0]["parts"][0]
@@ -183,6 +219,8 @@ func _cheat() -> void:
 		["build", [[], [_block(near, "stone", Vector3.ONE * 80.0)]]], ["build", [[424242], []]],
 		["build", [[], [_block(near, "stone", Vector3(-1, 1, 1))]]], ["build", ["all", {}]],
 		["build", [[], [{"shape": "pull"}]]], ["redo", [5]],
+		["put", [1, "gold", 5]], ["take", [CoopTest.machine_in(_world, "chest"), "gold", 5]], ["switch", [-1]],
+		["cable", [1, 2]], ["cut_cable", [424242]], ["make", [CoopTest.machine_in(_world, "workbench"), "chest", 50]],
 		["rent", [Vector2i(9, 9), -5]], ["change_money", [100000]],
 	]
 	var refusals: Array[int] = [0]

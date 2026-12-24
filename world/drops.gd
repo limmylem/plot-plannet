@@ -4,6 +4,7 @@ extends Node3D
 ## this only moves them and keeps their saved position up to date.
 
 const SIZE_M: float = 0.28
+const MACHINE_M: float = 0.45
 
 static var _meshes: Dictionary[String, ArrayMesh] = {}
 
@@ -91,6 +92,18 @@ func _make_body(drop: Dictionary) -> RigidBody3D:
 	return body
 
 
+# Machines are carried as small models of themselves.
+static func _small(parts: Array, size: Vector3) -> Array:
+	var shrink: float = MACHINE_M / size[size.max_axis_index()]
+	var result: Array = []
+	for part: Dictionary in parts:
+		var copy: Dictionary = part.duplicate()
+		copy["size"] = part["size"].map(func(side: float) -> float: return side * shrink)
+		copy["at"] = part["at"].map(func(side: float) -> float: return side * shrink)
+		result.append(copy)
+	return result
+
+
 ## A tool looks like itself. A material is a small block of its colour.
 static func mesh_for(id: String) -> ArrayMesh:
 	if not _meshes.has(id):
@@ -98,5 +111,7 @@ static func mesh_for(id: String) -> ArrayMesh:
 			"shape": "box", "size": [SIZE_M, SIZE_M, SIZE_M], "at": [0, 0, 0],
 			"color": Items.materials()[id]["color"],
 		}] if Items.is_material(id) else Items.items()[id]["model"]
+		if Device.is_device(id):
+			parts = _small(parts, DataFile.to_vector3(Device.info_of(id)["size"]))
 		_meshes[id] = ShapeMeshes.build(parts)
 	return _meshes[id]

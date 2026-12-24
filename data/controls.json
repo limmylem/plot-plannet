@@ -32,6 +32,7 @@
     "cut": "C",
     "next_side": "Q",
     "fly": "F",
+    "cable": "L",
     "copy": "C",
     "paste": "V",
     "undo": "Z",
