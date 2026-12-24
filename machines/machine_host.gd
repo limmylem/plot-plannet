@@ -5,6 +5,8 @@ extends RefCounted
 
 const NOT_SHARED: String = "This isn't shared with you"
 const DOES_NOT_FIT: String = "That doesn't fit"
+const NO_CODE: String = "It has no code yet. Its owner can set one"
+const WRONG_CODE: String = "Wrong code"
 const FULL_QUEUE: String = "It has enough to do already"
 
 ## All the energy since the world was opened, in joules. A test checks that made
@@ -16,6 +18,7 @@ var _host: Host
 var _builds: BuildState
 var _rules: Dictionary
 var _groups: Array[Array] = []
+var _known: Dictionary[int, bool] = {}
 var _is_changed: bool = true
 var _since_tick: float = 0.0
 ## Which machines have open sky above them, and until when that's sure.
@@ -32,8 +35,9 @@ func _init(world: GameWorld, host: Host) -> void:
 	_builds.changed.connect(func(_removed: Array, _added: Array) -> void:
 		_is_changed = true
 		_open_sky.clear())
+	_builds.loose_changed.connect(note)
 	_builds.device_changed.connect(func(id: int) -> void:
-		if not _builds.devices.has(id) or not _groups.any(func(group: Array) -> bool: return id in group):
+		if not _builds.devices.has(id) or not _known.has(id):
 			_is_changed = true)
 
 
@@ -48,9 +52,9 @@ func switch(player_id: String, id: int) -> String:
 	var device: Device = _builds.devices[id]
 	match device.kind():
 		"door":
-			if _builds.loose_with(id) > 0:
+			if not _builds.is_working(id):
 				return Host.NOT_POSSIBLE
-			if device.is_open and _world.is_someone_in([_builds.parts[id]]):
+			if device.is_open and _builds.parts.has(id) and _world.is_someone_in([_builds.parts[id]]):
 				return BuildHost.IN_THE_WAY
 			device.is_open = not device.is_open
 		"crank":
@@ -60,8 +64,14 @@ func switch(player_id: String, id: int) -> String:
 			device.wound = minf(
 				device.wound + float(_rules["crank_seconds_per_turn"]), _rules["crank_most_seconds"]
 			)
-		"lamp", "coal", "pump":
+		"lamp", "coal", "pump", "lever", "conveyor":
 			device.is_on = not device.is_on
+		"button":
+			device.wound = device.setting("seconds")
+		"joint":
+			return _host.rigs.switch(player_id, id)
+		"seat":
+			return _host.rigs.sit(player_id, id)
 		_:
 			return Host.NOT_POSSIBLE
 	_builds.device_changed.emit(id)
@@ -77,6 +87,51 @@ func share(player_id: String, id: int, is_shared: bool) -> String:
 		_builds.devices[id].is_shared = is_shared
 		_builds.device_changed.emit(id)
 	return reason
+
+
+## Changes one setting of a machine, or the code of a keypad.
+func set_up(player_id: String, id: int, key: String, text: String) -> String:
+	var reason: String = _why_not_use(player_id, id)
+	if not reason.is_empty():
+		return reason
+	var root: int = _builds.root_of(id)
+	if not _host.is_allowed(player_id, _builds.part_now(id)["pos"]) and not (
+		_builds.rigs.has(root) and _host.rigs.may_use(player_id, root)
+	):
+		return Host.NOT_ALLOWED
+	var device: Device = _builds.devices[id]
+	if key == "code" and device.kind() == "keypad":
+		text = text.strip_edges()
+		if text.is_empty() or text.length() > 12:
+			return "A code has 1 to 12 characters"
+		device.kept["code"] = text
+		device.kept["has_code"] = true
+	elif not device.set_setting(key, text):
+		return Host.NOT_POSSIBLE
+	_builds.device_changed.emit(id)
+	if device.kind() == "joint":
+		_world.builds.rigs.set_up_again(root)
+	return ""
+
+
+## Types a code on a keypad. Anyone who can get there may try.
+func enter_code(player_id: String, id: int, code: String) -> String:
+	var reason: String = _why_not_use(player_id, id)
+	if not reason.is_empty():
+		return reason
+	var device: Device = _builds.devices[id]
+	if device.kind() != "keypad":
+		return Host.NOT_POSSIBLE
+	if not device.kept.has("code"):
+		return NO_CODE
+	if _host.is_too_soon(player_id, "code"):
+		return Host.TOO_FAST
+	_host.start_wait(player_id, "code", 0.5)
+	if code.strip_edges() != device.kept["code"]:
+		return WRONG_CODE
+	device.wound = device.setting("seconds")
+	_builds.device_changed.emit(id)
+	return ""
 
 
 ## Moves something from the player's backpack into a machine.
@@ -166,7 +221,16 @@ func _why_not_use(player_id: String, id: int) -> String:
 	var level: int = _world.state.land.level_of(player_id, _world.gen.chunk_at(part["pos"]))
 	if level >= Land.Level.BUILDER:
 		return ""
-	var needed: int = Land.Level.VISITOR if device.kind() == "door" else Land.Level.HELPER
+	var root: int = _builds.root_of(id)
+	if _builds.rigs.has(root) and _host.rigs.may_use(player_id, root):
+		return ""
+	if device.kind() == "keypad" and level >= Land.Level.VISITOR:
+		return ""
+	# What's shared on a vehicle is shared wherever it goes.
+	var is_out: bool = _builds.rigs.has(root) and _builds.devices[root].joint() == "stand"
+	var needed: int = Land.Level.HELPER
+	if is_out or device.kind() in ["door", "lever", "button"]:
+		needed = Land.Level.VISITOR
 	return "" if device.is_shared and level >= needed else NOT_SHARED
 
 
@@ -239,13 +303,37 @@ func tick(seconds: float) -> void:
 		var ids: Array[int] = []
 		for id: int in _builds.devices:
 			# What fell down stands still.
-			if _builds.parts.has(id):
+			if _builds.is_working(id):
 				ids.append(id)
 			else:
 				_builds.devices[id].power = 0.0
-		_groups = PowerGrid.groups(ids, _builds.cables)
+			_known[id] = true
+		for id: int in _known.keys():
+			if not _builds.devices.has(id):
+				_known.erase(id)
+		_groups = PowerGrid.groups(ids, _lines(ids))
 	for group: Array in _groups:
 		_run_group(group, seconds)
+
+
+# Everything that carries power: the cables, and whatever moves together. A
+# vehicle also gets power from its stand, but only while it's on it.
+func _lines(ids: Array[int]) -> Dictionary[int, Dictionary]:
+	var lines: Dictionary[int, Dictionary] = {}
+	for number: int in _builds.cables:
+		if not _builds.cables[number].has("port"):
+			lines[number] = _builds.cables[number]
+	var first: Dictionary[int, int] = {}
+	for id: int in ids:
+		var root: int = _builds.root_of(id)
+		if root == 0 or root == id:
+			continue
+		var is_out: bool = _builds.rigs.has(root) and _builds.devices[root].joint() == "stand"
+		if is_out and not first.has(root):
+			first[root] = id
+			continue
+		lines[-id] = {"a": id, "b": first[root] if is_out else root}
+	return lines
 
 
 func _run_group(group: Array, seconds: float) -> void:
@@ -271,7 +359,7 @@ func _run_group(group: Array, seconds: float) -> void:
 				room[device] = minf(most, (float(device.info()["joules"]) - device.charge) / seconds)
 			_:
 				if device.info().get("watts", 0) > 0:
-					want[device] = device.info()["watts"] if has_work(device) else 0.0
+					want[device] = _watts_wanted(device)
 				else:
 					others.append(device)
 	var flow: Dictionary[String, float] = PowerGrid.settle(
@@ -308,6 +396,12 @@ func _run_group(group: Array, seconds: float) -> void:
 			_builds.device_changed.emit(device.id)
 
 
+func _watts_wanted(device: Device) -> float:
+	if device.kind() in ["joint", "wheel"]:
+		return device.wants if _builds.loose_with(device.id) > 0 or _builds.rigs.has(device.id) else 0.0
+	return device.info()["watts"] if has_work(device) else 0.0
+
+
 ## True if a machine has something to do, and so uses power.
 func has_work(device: Device) -> bool:
 	match device.kind():
@@ -316,9 +410,9 @@ func has_work(device: Device) -> bool:
 		"pump":
 			return (
 				device.is_on and device.store.room_for("oil") > 0
-				and _world.gen.is_oil_near(_builds.parts[device.id]["pos"])
+				and _world.gen.is_oil_near(_builds.part_now(device.id)["pos"])
 			)
-		"lamp":
+		"lamp", "conveyor":
 			return device.is_on
 	return false
 
@@ -361,7 +455,7 @@ func _has_room_for_next(device: Device) -> bool:
 
 
 func _free_watts(device: Device) -> float:
-	var part: Dictionary = _builds.parts[device.id]
+	var part: Dictionary = _builds.part_now(device.id)
 	var at: Vector3 = part["pos"]
 	var most: float = device.info()["makes"]
 	match device.kind():
@@ -369,7 +463,7 @@ func _free_watts(device: Device) -> float:
 			return most if device.wound > 0.0 else 0.0
 		"water":
 			return most if _world.gen.is_water(at) else 0.0
-	if not _has_open_sky(device.id, part):
+	if not has_open_sky(device.id, part):
 		return 0.0
 	if device.kind() == "sun":
 		var biome: String = _world.gen.biome_id(_world.gen.column_at(at.x, at.z).biome)
@@ -388,7 +482,8 @@ static func wind(minutes: float, height: float) -> float:
 	return lerpf(lowest, 1.0, weather) * lerpf(0.4, 1.0, up)
 
 
-func _has_open_sky(id: int, part: Dictionary) -> bool:
+## True if nothing is above a machine.
+func has_open_sky(id: int, part: Dictionary) -> bool:
 	var now: float = _world.state.minutes
 	if _open_sky.has(id) and _open_sky[id].y > now:
 		return _open_sky[id].x > 0.0

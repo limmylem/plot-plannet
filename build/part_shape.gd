@@ -21,6 +21,9 @@ var look_grain: PackedVector2Array
 ## Only for machines, whose pieces differ: colour, and grain with finish.
 var look_colors: PackedColorArray
 var look_kinds: PackedVector2Array
+## Where each piece of a machine ends in "look", and which part of a joint it is:
+## "" stays, "head" moves, and "stretch" reaches from one to the other.
+var pieces: Array[Array] = []
 
 var _kind: String
 var _size: Vector3
@@ -167,6 +170,7 @@ func _build_machine(item: String) -> void:
 		for i: int in solid_tris.size():
 			look_colors.append(color)
 			look_kinds.append(Vector2(0, finish))
+		pieces.append([look.size(), piece.get("part", "")])
 
 
 # Cuts a narrow strip off every edge and corner, so that light catches them.

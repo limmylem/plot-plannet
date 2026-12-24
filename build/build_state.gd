@@ -17,11 +17,14 @@ var welds: Dictionary[int, PackedInt32Array] = {}
 ## Ids of the parts that touch the ground.
 var grounded: Dictionary[int, bool] = {}
 ## Sections that fell: number to {"parts": Array, "move": Transform3D}. The parts
-## are where they were built, and "move" says how they've moved since.
+## are where they were built, and "move" says how they've moved since. One that
+## didn't fall but runs on a joint also has "rig": the joint that everything
+## hangs from, "body": the joint this piece is on, and "owner": who set it free.
 var loose: Dictionary[int, Dictionary] = {}
 ## What each machine is doing, by the id of its part.
 var devices: Dictionary[int, Device] = {}
 ## Power cables: number to {"a", "b": the machines it joins, "wire": what it cost}.
+## A signal wire is the same, from "a" to "b", with the "port" it goes into.
 var cables: Dictionary[int, Dictionary] = {}
 var next_id: int = 1
 ## Section and chunk to the ids of the parts whose middle is in it.
@@ -30,6 +33,10 @@ var chunks: Dictionary[Vector2i, Dictionary] = {}
 
 ## Part id to the loose section it fell with.
 var _loose_ids: Dictionary[int, int] = {}
+var _loose_parts: Dictionary[int, Dictionary] = {}
+## What was set free: the joint it hangs from, to its pieces: the joint each piece
+## is on, to the number of its loose section.
+var rigs: Dictionary[int, Dictionary] = {}
 var _chunk_m: float
 var _section_m: float
 
@@ -131,14 +138,25 @@ func find_loose(seeds: Array) -> Array[Array]:
 
 ## Adds, changes or (with no parts) removes a loose section.
 func set_loose(number: int, section: Dictionary) -> void:
-	for part: Dictionary in loose.get(number, {}).get("parts", []):
+	var before: Dictionary = loose.get(number, {})
+	for part: Dictionary in before.get("parts", []):
 		_loose_ids.erase(part["id"])
+		_loose_parts.erase(part["id"])
+	if before.has("rig") and rigs.has(before["rig"]):
+		rigs[before["rig"]].erase(before["body"])
+		if rigs[before["rig"]].is_empty():
+			rigs.erase(before["rig"])
 	if section.is_empty() or section["parts"].is_empty():
 		loose.erase(number)
 	else:
 		loose[number] = section
 		for part: Dictionary in section["parts"]:
 			_loose_ids[part["id"]] = number
+			_loose_parts[part["id"]] = part
+		if section.has("rig"):
+			if not rigs.has(section["rig"]):
+				rigs[section["rig"]] = {}
+			rigs[section["rig"]][section["body"]] = number
 	loose_changed.emit(number)
 
 
@@ -152,11 +170,52 @@ func part_now(id: int) -> Dictionary:
 	if parts.has(id):
 		return parts[id]
 	var number: int = loose_with(id)
-	if number > 0:
-		for part: Dictionary in loose[number]["parts"]:
-			if part["id"] == id:
-				return Parts.moved(part, loose[number]["move"])
-	return {}
+	return Parts.moved(_loose_parts[id], loose[number]["move"]) if number > 0 else {}
+
+
+## A part where it was built. {} if it's gone.
+func part_built(id: int) -> Dictionary:
+	return parts.get(id, _loose_parts.get(id, {}))
+
+
+## The joint that a part hangs from in the end, or 0 if it stands by itself. A
+## joint that stands by itself, with something on it or not, is its own root.
+func root_of(id: int) -> int:
+	var part: Dictionary = part_built(id)
+	for i: int in int(Parts.moving()["most_deep"]) + 2:
+		if part.is_empty():
+			return 0
+		if int(part.get("on", 0)) == 0:
+			return part["id"] if Parts.is_joint(part) else 0
+		part = part_built(part["on"])
+	return 0
+
+
+## True if a machine can do its work: it stands, or it's on something that was set
+## free. What fell down stands still.
+func is_working(id: int) -> bool:
+	return parts.has(id) or (_loose_ids.has(id) and loose[_loose_ids[id]].has("rig"))
+
+
+## The parts on a joint, and on the joints on those, by the joint they're on.
+func parts_on(root: int) -> Dictionary[int, Array]:
+	var by_joint: Dictionary[int, Array] = {}
+	for part: Dictionary in parts.values():
+		var on: int = part.get("on", 0)
+		if on > 0:
+			if not by_joint.has(on):
+				by_joint[on] = []
+			by_joint[on].append(part)
+	var result: Dictionary[int, Array] = {}
+	var next: Array[int] = [root]
+	while not next.is_empty():
+		var on: int = next.pop_back()
+		if by_joint.has(on) and not result.has(on):
+			result[on] = by_joint[on]
+			for part: Dictionary in by_joint[on]:
+				if Parts.is_joint(part):
+					next.append(part["id"])
+	return result
 
 
 ## Adds, changes or (with null) removes what a machine is doing.

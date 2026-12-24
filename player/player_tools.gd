@@ -49,6 +49,10 @@ func _physics_process(delta: float) -> void:
 	_crank_wait -= delta
 	if not player.is_active or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
+	if player.seat > 0:
+		if Input.is_action_just_pressed("interact"):
+			_use_seated()
+		return
 	if Input.is_action_just_pressed("interact") and pick_up_target().is_empty():
 		var machine: int = looked_at_machine()
 		if machine > 0:
@@ -75,6 +79,15 @@ func _physics_process(delta: float) -> void:
 		return
 	if Input.is_action_pressed("interact"):
 		_report(pick_up(), Input.is_action_just_pressed("interact"))
+
+
+# From a seat, E uses what can be reached. Anything else means getting up.
+func _use_seated() -> void:
+	var device: Device = player.world.state.builds.devices.get(looked_at_machine())
+	if device != null and device.kind() in ["lever", "button", "door", "lamp"]:
+		player.world.machine_screen.use(device.id, false)
+	else:
+		player.world.ask("get_up", [])
 
 
 ## The id of the machine the player is looking at, or 0.

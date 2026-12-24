@@ -9,6 +9,7 @@ var _since_move: float = 0.0
 var _since_drops: float = 0.0
 var _since_clock: float = 0.0
 var _since_loose: float = 0.0
+var _since_rigs: float = 0.0
 ## Machines that changed since they were last sent.
 var _changed_devices: Dictionary[int, bool] = {}
 var _since_devices: float = 0.0
@@ -38,6 +39,7 @@ func setup(world: GameWorld) -> void:
 	else:
 		Net.event_received.connect(_apply)
 		Net.positions_received.connect(_on_positions)
+		Net.rigs_received.connect(_on_rigs)
 		Net.corrected.connect(_on_corrected)
 		Net.refused.connect(world.answer)
 
@@ -65,6 +67,8 @@ func _process(delta: float) -> void:
 		if is_move_due and Net.is_client():
 			var player: Player = _world.player
 			Net.send_move(player.position, player.rotation.y, player.pitch, player.is_crouched())
+			if player.seat > 0:
+				Net.send_drive(-player.steering.y, player.steering.x, player.is_braking)
 		_retry_late_digs()
 	elif Net.is_hosting():
 		if is_move_due:
@@ -72,6 +76,7 @@ func _process(delta: float) -> void:
 		_send_bags()
 		_send_drops(delta)
 		_send_loose(delta)
+		_send_rigs(delta)
 		_send_devices(delta)
 		_since_clock += delta
 		if _since_clock >= float(Net.data["clock_seconds"]):
@@ -97,6 +102,8 @@ func _on_player_joined(peer: int) -> void:
 			Net.tell(peer, "player", [other_peer, Net.peers[other_peer].name])
 			Net.tell(other_peer, "player", [peer, joined.name])
 	Net.tell(peer, "chopped_all", [_world.state.chops])
+	for rider: String in _world.host.rigs.riders:
+		Net.tell(peer, "seat", [_peer_of(rider), _world.host.rigs.riders[rider].seat, Vector3.ZERO])
 	_world.state.names = _world.state.known_names()
 	Net.tell_all("names", [_world.state.names])
 	_send_positions()
@@ -109,6 +116,7 @@ func _on_player_left(peer: int) -> void:
 	for connection: Dictionary in changed.get_connections():
 		changed.disconnect(connection["callable"])
 	_changed_bags.erase(peer)
+	_world.host.rigs.leave(left.player_id)
 	_remove_other(peer)
 	left.is_joined = false
 	Net.tell_all("left", [peer])
@@ -188,7 +196,7 @@ func _send_devices(delta: float) -> void:
 	var devices: Dictionary[int, Device] = _world.state.builds.devices
 	var changes: Dictionary[int, Dictionary] = {}
 	for id: int in _changed_devices:
-		changes[id] = devices[id].to_data() if devices.has(id) else {}
+		changes[id] = devices[id].to_friends() if devices.has(id) else {}
 	_changed_devices.clear()
 	Net.tell_all("devices", [changes])
 
@@ -201,6 +209,39 @@ func _send_loose(delta: float) -> void:
 	var moved: Dictionary[int, Transform3D] = _world.builds.loose.take_moved()
 	if not moved.is_empty():
 		Net.tell_all("loose_moved", [moved])
+
+
+func _send_rigs(delta: float) -> void:
+	_since_rigs += delta
+	if _since_rigs < 1.0 / float(Parts.moving()["moves_per_second"]) - 0.001:
+		return
+	_since_rigs = 0.0
+	var stopped: Dictionary = {}
+	var moved: Dictionary = _world.builds.loose.take_running(stopped)
+	if not moved.is_empty():
+		Net.send_rigs(moved, _world.builds.rigs.steering)
+	if not stopped.is_empty():
+		# This has to arrive, because nothing comes after it.
+		Net.tell_all("rigs_stopped", [Time.get_ticks_msec() / 1000.0, stopped])
+
+
+## Tells everyone that somebody sat down, or with 0, got up and stands here now.
+func tell_seat(player_id: String, seat: int, at: Vector3) -> void:
+	var peer: int = _peer_of(player_id)
+	if player_id == GameWorld.LOCAL_PLAYER:
+		_world.player.set_seat(seat, at)
+	elif _others.has(peer):
+		_others[peer].seat = seat
+		if seat == 0:
+			Net.put(peer, at)
+	Net.tell_all("seat", [peer, seat, at])
+
+
+func _peer_of(player_id: String) -> int:
+	for peer: int in Net.peers:
+		if Net.peers[peer].player_id == player_id:
+			return peer
+	return Session.HOST_PEER
 
 
 func _on_land_changed(chunk: Vector2i) -> void:
@@ -270,6 +311,13 @@ func _apply(event: String, args: Array) -> void:
 			for number: int in args[0]:
 				if state.builds.loose.has(number):
 					state.builds.loose[number]["move"] = args[0][number]
+		"rigs_stopped":
+			_world.builds.loose.show_running(args[0], args[1])
+		"seat":
+			if args[0] == multiplayer.get_unique_id():
+				_world.player.set_seat(args[1], args[2])
+			elif _others.has(args[0]):
+				_others[args[0]].seat = args[1]
 		"market":
 			state.market.load_data(args[0])
 		"names":
@@ -288,6 +336,11 @@ func _on_positions(players: Array) -> void:
 	for line: Array in players:
 		if _others.has(line[0]):
 			_others[line[0]].show_at(line[1], line[2], line[3], line[4], line[5])
+
+
+func _on_rigs(time: float, places: Dictionary, wheels: Dictionary) -> void:
+	_world.builds.loose.show_running(time, places)
+	_world.builds.rigs.steering.assign(wheels)
 
 
 func _on_corrected(at: Vector3) -> void:
@@ -323,6 +376,7 @@ func _add_other(peer: int, player_name: String) -> void:
 	_remove_other(peer)
 	var added: RemotePlayer = RemotePlayer.new()
 	added.player_name = player_name
+	added.world = _world
 	added.color_index = _others.size()
 	_others[peer] = added
 	_world.add_child(added)

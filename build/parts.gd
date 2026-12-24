@@ -9,14 +9,18 @@ extends RefCounted
 ##
 ## A machine is a part too, with the shape "device". Its "mat" is the item it's
 ## made from, and it costs one of those. What it does is kept in a Device.
+##
+## A part with "on" belongs to the moving side of a joint: that is the joint's id.
 
 const SHAPES_PATH: String = "res://data/shapes.json"
 const RULES_PATH: String = "res://data/building.json"
+const MOVING_PATH: String = "res://data/moving.json"
 const DEVICE: String = "device"
 const FARTHEST_M: float = 100000.0
 
 static var _shapes: Dictionary = {}
 static var _rules: Dictionary = {}
+static var _moving: Dictionary = {}
 
 
 static func shapes() -> Dictionary:
@@ -29,6 +33,13 @@ static func rules() -> Dictionary:
 	if _rules.is_empty():
 		_rules = DataFile.load_dict(RULES_PATH)
 	return _rules
+
+
+## The numbers for everything that moves.
+static func moving() -> Dictionary:
+	if _moving.is_empty():
+		_moving = DataFile.load_dict(MOVING_PATH)
+	return _moving
 
 
 static func kind_of(shape: String) -> String:
@@ -45,7 +56,32 @@ static func is_device(part: Dictionary) -> bool:
 
 ## True for machines that move or change their look, so they're drawn separately.
 static func is_live(part: Dictionary) -> bool:
-	return is_device(part) and Device.info_of(part["mat"])["kind"] in ["door", "lamp"]
+	return is_device(part) and Device.info_of(part["mat"])["kind"] in ["door", "lamp", "wheel", "joint"]
+
+
+## How something stands on a surface that faces this way. On a wall, its front
+## points up, so that a keypad can be read.
+static func mounted(normal: Vector3, turned: Quaternion) -> Quaternion:
+	if normal.y > 0.999:
+		return turned
+	if normal.y < -0.999:
+		return (Quaternion(Vector3.RIGHT, PI) * turned).normalized()
+	if absf(normal.y) < 0.01:
+		var wall: Basis = Basis(Vector3.UP.cross(normal), normal, Vector3.DOWN).orthonormalized()
+		return (wall.get_rotation_quaternion() * turned).normalized()
+	return (Quaternion(Vector3.UP, normal) * turned).normalized()
+
+
+static func is_joint(part: Dictionary) -> bool:
+	return is_device(part) and Device.info_of(part["mat"])["kind"] == "joint"
+
+
+## True if two parts that touch are held together: they're on the same side of
+## every joint, or one is the joint that the other is on.
+static func can_weld(a: Dictionary, b: Dictionary) -> bool:
+	var on_a: int = a.get("on", 0)
+	var on_b: int = b.get("on", 0)
+	return on_a == on_b or on_a == int(b["id"]) or on_b == int(a["id"])
 
 
 static func name_of(part: Dictionary) -> String:
@@ -101,6 +137,17 @@ static func costs(parts: Array) -> Dictionary[String, int]:
 ## sense. Returns {} if it isn't a possible part. Cuts are worked out again here,
 ## so nobody can send a part that is bigger than what it costs.
 static func clean(raw: Variant, scene: Node) -> Dictionary:
+	var part: Dictionary = _clean_part(raw, scene)
+	if part.is_empty() or not raw.has("on"):
+		return part
+	if not raw["on"] is int:
+		return {}
+	if raw["on"] != 0:
+		part["on"] = raw["on"]
+	return part
+
+
+static func _clean_part(raw: Variant, scene: Node) -> Dictionary:
 	if raw is Dictionary and is_device(raw):
 		return _clean_device(raw)
 	var part: Dictionary = _clean_shape(raw)

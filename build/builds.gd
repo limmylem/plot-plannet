@@ -20,6 +20,7 @@ class Section:
 
 var state: BuildState
 var loose: LooseBuilds = LooseBuilds.new()
+var rigs: Rigs = Rigs.new()
 
 var _world: GameWorld
 var _rules: Dictionary
@@ -44,6 +45,8 @@ func setup(world: GameWorld) -> void:
 	state.device_changed.connect(_on_device_changed)
 	for section: Vector3i in state.sections:
 		_changed_sections[section] = true
+	add_child(rigs)
+	rigs.setup(world)
 	add_child(loose)
 	loose.setup(world)
 
@@ -77,6 +80,19 @@ func part_from_hit(hit: Dictionary) -> Dictionary:
 	return state.parts.get(_ids.get(hit["rid"], 0), {})
 
 
+## The physics bodies that a part is in now.
+func bodies_of(id: int) -> Array[RID]:
+	var result: Array[RID] = []
+	var body: LooseBuild = loose.body_of(state.loose_with(id))
+	if body != null:
+		result.append(body.get_rid())
+	if _bodies.has(id):
+		result.append(_bodies[id][0])
+	if _leaves.has(id):
+		result.append(_leaves[id])
+	return result
+
+
 ## Makes everything near here solid right now, instead of a bit every frame.
 func make_solid_near(at: Vector3) -> void:
 	var middle: Vector2i = state.chunk_of(at)
@@ -107,13 +123,14 @@ func link(parts: Array, gone: Dictionary[int, bool]) -> Dictionary:
 		var touching: Dictionary[int, bool] = {}
 		for body: RID in _touching(space, parts[i], PART_LAYER):
 			var id: int = _ids.get(body, 0)
-			if id > 0 and not gone.has(id):
+			if id > 0 and not gone.has(id) and Parts.can_weld(parts[i], state.parts[id]):
 				touching[id] = true
 		var is_held: bool = not touching.is_empty()
 		for id: int in between[i]:
 			touching[id] = true
 		welds.append(PackedInt32Array(touching.keys()))
-		is_grounded.append(is_on_ground(parts[i]))
+		# What's on a joint is held by it, also if it happens to touch the ground.
+		is_grounded.append(int(parts[i].get("on", 0)) == 0 and is_on_ground(parts[i]))
 		if is_held or is_grounded[i]:
 			held.append(i)
 
@@ -138,15 +155,17 @@ func link(parts: Array, gone: Dictionary[int, bool]) -> Dictionary:
 func welds_between(parts: Array) -> Array[PackedInt32Array]:
 	var result: Array[PackedInt32Array] = []
 	var bench: Dictionary[RID, int] = {}
+	var by_id: Dictionary[int, Dictionary] = {}
 	if parts.size() > 1:
 		for part: Dictionary in parts:
+			by_id[part["id"]] = part
 			bench[_make_body(part, _bench_space)] = part["id"]
 	var space: PhysicsDirectSpaceState3D = PhysicsServer3D.space_get_direct_state(_bench_space)
 	for part: Dictionary in parts:
 		var others: PackedInt32Array = []
 		if parts.size() > 1:
 			for body: RID in _touching(space, part, PART_LAYER):
-				if bench[body] != part["id"]:
+				if bench[body] != part["id"] and Parts.can_weld(part, by_id[bench[body]]):
 					others.append(bench[body])
 		result.append(others)
 	for body: RID in bench:
@@ -254,6 +273,17 @@ func _add_body(id: int) -> void:
 		)
 		_leaves[id] = leaf
 		_ids[leaf] = id
+	_run_belt(id)
+
+
+# What lies on a conveyor is carried along by the physics engine.
+func _run_belt(id: int) -> void:
+	var speed: Vector3 = Belts.speed_of(state.devices.get(id), state.parts[id])
+	var body: RID = _bodies[id][0]
+	if PhysicsServer3D.body_get_state(body, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY) != speed:
+		PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, speed)
+		_world.drops.wake_near(state.parts[id]["pos"], Vector3(state.parts[id]["size"]).length() + 0.5)
+		loose.wake_near(state.parts[id]["pos"], Vector3(state.parts[id]["size"]).length())
 
 
 # A door that opened or closed is solid somewhere else now.
@@ -262,6 +292,8 @@ func _on_device_changed(id: int) -> void:
 	if _bodies.has(id) and is_open != _leaves.has(id):
 		_remove_body(id)
 		_add_body(id)
+	elif _bodies.has(id) and state.parts.has(id):
+		_run_belt(id)
 
 
 func _make_body(part: Dictionary, space: RID) -> RID:

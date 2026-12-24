@@ -5,9 +5,9 @@ extends Node3D
 
 signal changed
 
-enum Tool { PLACE, PAINT, CUT, SELECT, PASTE, CABLE }
+enum Tool { PLACE, PAINT, CUT, SELECT, PASTE, CABLE, WIRE }
 
-const TOOL_NAMES: Array[String] = ["Place", "Paint", "Cut a hole", "Select", "Paste", "Power cable"]
+const TOOL_NAMES: Array[String] = ["Place", "Paint", "Cut a hole", "Select", "Paste", "Power cable", "Signal wire"]
 const GOOD: Color = Color(0.45, 0.95, 0.6, 0.45)
 const BAD: Color = Color(1.0, 0.35, 0.3, 0.45)
 const HOLE: Color = Color(1.0, 0.75, 0.2, 0.4)
@@ -44,6 +44,8 @@ var _before_machine: Dictionary = {}
 var _cable_from: int = 0
 ## The cable that right mouse would take away, or 0.
 var _aimed_cable: int = 0
+## Which of the inputs of a machine a signal wire goes into.
+var _port: int = 0
 var _select_from: Vector3 = Vector3.INF
 var _select_height: float = SELECT_HEIGHT_M
 var _aim: Dictionary = {}
@@ -220,7 +222,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("cable") and not (event as InputEventWithModifiers).ctrl_pressed:
 		if not is_on:
 			set_on(true)
-		set_tool(Tool.PLACE if tool == Tool.CABLE else Tool.CABLE)
+		set_tool(Tool.WIRE if tool == Tool.CABLE else (Tool.PLACE if tool == Tool.WIRE else Tool.CABLE))
 	elif not is_on:
 		return
 	elif event.is_action_pressed("ui_cancel"):
@@ -259,6 +261,8 @@ func _use_key(event: InputEvent) -> bool:
 		resize(1)
 	elif event.is_action_pressed("smaller", false):
 		resize(-1)
+	elif event.is_action_pressed("next_side") and tool == Tool.WIRE:
+		_port += 1
 	elif event.is_action_pressed("next_side"):
 		side = (side + 1) % 3
 		changed.emit()
@@ -296,7 +300,7 @@ func aim() -> void:
 	_aim = player.tools.ray(player.eye_position(), -player.tools.global_basis.z, _rules["reach_m"])
 	plan = []
 	plan_gone = []
-	if tool == Tool.CABLE:
+	if tool in [Tool.CABLE, Tool.WIRE]:
 		_aim_cable()
 		return
 	if _aim.is_empty():
@@ -310,7 +314,12 @@ func aim() -> void:
 			part["pos"] = Vector3.ZERO
 			var guide: Dictionary = _guide_for([part], target)
 			part["rot"] = _turn_along(guide)
+			if Parts.is_device(part) and Device.info_of(part["mat"]).get("mount", false):
+				part["rot"] = _mounted(part["rot"], target)
 			part["pos"] = _spot_for([part], target, guide)
+			var on: int = _joint_under(target)
+			if on > 0:
+				part["on"] = on
 			_plan_with_mirror([part])
 		Tool.PASTE:
 			var parts: Array[Dictionary] = []
@@ -320,6 +329,9 @@ func aim() -> void:
 			var move: Transform3D = Transform3D(Basis.IDENTITY, _spot_for(parts, target, guide))
 			for i: int in parts.size():
 				parts[i] = Parts.moved(parts[i], move)
+				var on: int = _joint_under(target)
+				if not parts[i].has("on") and on > 0:
+					parts[i]["on"] = on
 			_plan_with_mirror(parts)
 		Tool.PAINT:
 			if Parts.is_device(target):
@@ -347,12 +359,15 @@ func click() -> String:
 	aim()
 	if tool == Tool.SELECT:
 		return _click_select()
-	if tool == Tool.CABLE:
+	if tool in [Tool.CABLE, Tool.WIRE]:
 		return _click_cable()
 	if _aim.is_empty():
 		return problem
 	if plan.is_empty():
 		return "Look at a part first"
+	if not aimed_part().is_empty() and _world.state.builds.rigs.has(_world.state.builds.root_of(aimed_part()["id"])):
+		if _is_loose(aimed_part()):
+			return BuildHost.RUNNING
 	if tool == Tool.PASTE and _is_loose(aimed_part()):
 		return "That part is loose"
 	return _world.ask("build", [plan_gone, plan])
@@ -360,7 +375,7 @@ func click() -> String:
 
 ## Removes the part the player looks at, or everything that's selected.
 func remove() -> String:
-	if tool == Tool.CABLE:
+	if tool in [Tool.CABLE, Tool.WIRE]:
 		aim()
 		if _cable_from > 0:
 			_cable_from = 0
@@ -461,7 +476,7 @@ func copy() -> void:
 		if Parts.is_device(target) and not Parts.is_device(draft):
 			_before_machine = draft
 		draft = target.duplicate()
-		for key: String in ["id", "pos", "rot", "cost"]:
+		for key: String in ["id", "pos", "rot", "cost", "on"]:
 			draft.erase(key)
 		_turn = target["rot"]
 		_world.hud.show_message("Copied")
@@ -470,10 +485,17 @@ func copy() -> void:
 	var box: AABB = _box_around(parts)
 	var middle: Vector3 = box.get_center()
 	_copied = []
+	# What's on a joint that comes along stays on it: -1 is the first part.
+	var places: Dictionary[int, int] = {}
+	for i: int in parts.size():
+		places[parts[i]["id"]] = -i - 1
 	for part: Dictionary in parts:
 		var copied: Dictionary = part.duplicate()
 		copied.erase("id")
 		copied["pos"] = part["pos"] - middle
+		copied.erase("on")
+		if places.has(part.get("on", 0)):
+			copied["on"] = places[part["on"]]
 		_copied.append(copied)
 	_turn = Quaternion.IDENTITY
 	_world.hud.show_message("Copied %d parts" % parts.size())
@@ -726,13 +748,50 @@ func _plan_cut(target: Dictionary) -> void:
 
 
 func _plan_with_mirror(parts: Array[Dictionary]) -> void:
+	# Where each part and its twin end up in the plan.
+	var own: Array[int] = []
+	var twins: Array[int] = []
 	for part: Dictionary in parts:
 		part["cost"] = Parts.cost_of(part)
 		plan.append(part)
+		own.append(plan.size())
+		twins.append(plan.size())
 		if is_mirrored():
 			var twin: Dictionary = Parts.mirrored(part, _mirror["axis"], _mirror["at"])
 			if not Parts.is_same_place(twin, part):
 				plan.append(twin)
+				twins[-1] = plan.size()
+	for i: int in parts.size():
+		var on: int = parts[i].get("on", 0)
+		if on < 0:
+			if twins[i] != own[i]:
+				plan[twins[i] - 1]["on"] = -twins[-on - 1]
+			parts[i]["on"] = -own[-on - 1]
+
+
+# Hinges, buttons and the like stand on whatever they're put on, also sideways.
+func _mounted(turned: Quaternion, target: Dictionary) -> Quaternion:
+	var normal: Vector3 = _aim["normal"]
+	if target.is_empty() and normal.y > 0.5:
+		return turned
+	if absf(normal.y) > 0.01:
+		return Parts.mounted(normal, turned)
+	# The wall itself says which way to turn, and a hinge is upright there, as for
+	# a door.
+	var spin: float = PI / 2.0 if draft["mat"] == "hinge" else 0.0
+	return Parts.mounted(normal, (Quaternion(Vector3.UP, spin) * _turn).normalized())
+
+
+# The joint that something put here would be on, or 0. A joint's orange side
+# moves, and the rest of it belongs to what it stands on.
+func _joint_under(target: Dictionary) -> int:
+	if target.is_empty():
+		return 0
+	if Parts.is_joint(target):
+		var spot: Vector3 = Parts.place_of(target).affine_inverse() * Vector3(_aim["position"])
+		if spot.y > 0.0:
+			return target["id"]
+	return target.get("on", 0)
 
 
 # Finding out what touches what takes a moment, so it runs a few times a second.
@@ -758,6 +817,8 @@ func _check_plan() -> void:
 		for i: int in plan.size():
 			tried.append(plan[i].duplicate())
 			tried[i]["id"] = Builds.TRIAL_ID - i
+			if int(tried[i].get("on", 0)) < 0:
+				tried[i]["on"] = Builds.TRIAL_ID + 1 + int(tried[i]["on"])
 		if not _world.builds.link(tried, {})["is_held"]:
 			problem = BuildHost.NOT_HELD
 
@@ -861,7 +922,12 @@ func _aim_cable() -> void:
 		_cable_from = 0
 	if _cable_from == 0 or not Parts.is_device(target) or target["id"] == _cable_from:
 		return
-	if not builds_now.devices.has(target["id"]) or not builds_now.devices[target["id"]].has_plug():
+	if not builds_now.devices.has(target["id"]):
+		return
+	if tool == Tool.WIRE and builds_now.devices[target["id"]].inputs().is_empty():
+		problem = "Nothing can be led into that"
+		return
+	if tool == Tool.CABLE and not builds_now.devices[target["id"]].has_plug():
 		problem = BuildHost.NO_PLUG
 		return
 	var wire: int = cable_wire()
@@ -874,9 +940,27 @@ func _aim_cable() -> void:
 func cable_wire() -> int:
 	var from: Dictionary = _world.state.builds.part_now(_cable_from)
 	var target: Dictionary = aimed_part()
-	if tool != Tool.CABLE or from.is_empty() or not Parts.is_device(target) or target["id"] == _cable_from:
+	if tool not in [Tool.CABLE, Tool.WIRE] or from.is_empty() or not Parts.is_device(target) or target["id"] == _cable_from:
 		return 0
-	return BuildHost.cable_wire(from, target)
+	return BuildHost.signal_wire(from, target) if tool == Tool.WIRE else BuildHost.cable_wire(from, target)
+
+
+## The input that a signal wire would go into, or "". Free ones come first.
+func aimed_port() -> String:
+	var target: Dictionary = aimed_part()
+	var devices: Dictionary[int, Device] = _world.state.builds.devices
+	if tool != Tool.WIRE or target.is_empty() or not devices.has(target["id"]):
+		return ""
+	var free: Array = []
+	var taken: Array = []
+	for port: String in devices[target["id"]].inputs():
+		var is_taken: bool = _world.state.builds.cables_at(target["id"]).any(func(number: int) -> bool:
+			var cable: Dictionary = _world.state.builds.cables[number]
+			return cable["b"] == target["id"] and cable.get("port", "") == port
+		)
+		(taken if is_taken else free).append(port)
+	var ports: Array = free if not free.is_empty() else taken
+	return ports[_port % ports.size()] if not ports.is_empty() else ""
 
 
 ## True while the first end of a cable is chosen.
@@ -888,15 +972,22 @@ func _click_cable() -> String:
 	var target: Dictionary = aimed_part()
 	if not Parts.is_device(target) or not _world.state.builds.devices.has(target["id"]):
 		return "Look at a machine first"
-	if not _world.state.builds.devices[target["id"]].has_plug():
+	var device: Device = _world.state.builds.devices[target["id"]]
+	if tool == Tool.CABLE and not device.has_plug():
 		return BuildHost.NO_PLUG
+	if tool == Tool.WIRE and _cable_from == 0 and not device.has_output():
+		return "That gives no signal. Start at a lever, a sensor or a logic part"
 	if _cable_from == 0:
 		_cable_from = target["id"]
 		return ""
 	if _cable_from == target["id"]:
 		_cable_from = 0
 		return ""
-	var reason: String = _world.ask("cable", [_cable_from, target["id"]])
+	if tool == Tool.WIRE and aimed_port().is_empty():
+		return "Nothing can be led into that"
+	var reason: String = _world.ask("wire", [_cable_from, target["id"], aimed_port()]) if tool == Tool.WIRE else (
+		_world.ask("cable", [_cable_from, target["id"]])
+	)
 	if reason.is_empty():
 		_cable_from = 0
 	return reason

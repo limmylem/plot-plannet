@@ -12,6 +12,8 @@ const IN_THE_WAY: String = "Someone is standing there"
 const CHANGED: String = "That was changed since, so it can't be undone"
 const NOT_EMPTY: String = "Empty the %s first"
 const NO_PLUG: String = "Cables join machines that make, use or store power"
+const RUNNING: String = "It's running. Put it back first, with E on what it's on"
+const NO_SIGNAL: String = "That can't be joined with a signal wire"
 const NOTHING_LEFT: String = "Nothing to %s"
 
 
@@ -62,8 +64,36 @@ func build(player_id: String, remove: Array, add: Array) -> String:
 		added.append(part)
 	for part: Dictionary in added:
 		part["id"] = _state.new_id()
+	if not _join(added, ids):
+		return Host.NOT_POSSIBLE
 	var step: Step = Step.new()
 	return _finish(player_id, _do(player_id, ids, added, [], step), step)
+
+
+# Finds the joint that each new part is on. Below zero means one that's new too:
+# -1 is the first part in the list.
+func _join(added: Array, gone: Dictionary[int, bool]) -> bool:
+	var new_parts: Dictionary[int, Dictionary] = {}
+	for part: Dictionary in added:
+		new_parts[part["id"]] = part
+	for part: Dictionary in added:
+		var on: int = part.get("on", 0)
+		if on < 0:
+			if -on > added.size():
+				return false
+			part["on"] = added[-on - 1]["id"]
+	for part: Dictionary in added:
+		var on: int = part.get("on", 0)
+		var steps: int = 0
+		while on != 0:
+			var joint: Dictionary = new_parts.get(on, {})
+			if joint.is_empty() and not gone.has(on):
+				joint = _state.parts.get(on, {})
+			steps += 1
+			if not Parts.is_joint(joint) or steps > int(Parts.moving()["most_deep"]):
+				return false
+			on = joint.get("on", 0)
+	return true
 
 
 func _finish(player_id: String, reason: String, step: Step) -> String:
@@ -84,7 +114,8 @@ func lay_cable(player_id: String, a: int, b: int) -> String:
 		if _state.cables_at(id).size() >= int(Device.rules()["cables_per_machine"]):
 			return "No more cables fit on that"
 		for number: int in _state.cables_at(id):
-			if a in _state.cables[number].values() and b in _state.cables[number].values():
+			var other: Dictionary = _state.cables[number]
+			if not other.has("port") and [other["a"], other["b"]] in [[a, b], [b, a]]:
 				return "Those are joined already"
 	var wire: int = cable_wire(ends[0], ends[1])
 	if wire > int(Device.rules()["longest_cable_m"]) * int(Device.rules()["wire_per_m"]):
@@ -92,6 +123,37 @@ func lay_cable(player_id: String, a: int, b: int) -> String:
 	var step: Step = Step.new()
 	step.laid[_state.new_id()] = {"a": a, "b": b, "wire": wire}
 	return _finish(player_id, _do(player_id, {}, [], [], step), step)
+
+
+## Leads what one machine senses or says into another, as one step.
+func lay_wire(player_id: String, from: int, to: int, port: String) -> String:
+	var ends: Array[Dictionary] = [_state.part_now(from), _state.part_now(to)]
+	if from == to or ends[0].is_empty() or ends[1].is_empty():
+		return Host.NOT_POSSIBLE
+	if not _state.devices.has(from) or not _state.devices.has(to):
+		return NO_SIGNAL
+	if not _state.devices[from].has_output() or not _state.devices[to].inputs().has(port):
+		return NO_SIGNAL
+	for number: int in _state.cables_at(to):
+		if _state.cables[number]["b"] == to and _state.cables[number].get("port", "") == port:
+			return "There is a wire in %s already" % _state.devices[to].inputs()[port]
+	for id: int in [from, to]:
+		if _state.cables_at(id).size() >= int(Device.rules()["wires_per_machine"]):
+			return "No more wires fit on that"
+	var length: float = Vector3(ends[0]["pos"]).distance_to(ends[1]["pos"])
+	if length > float(Device.rules()["longest_cable_m"]):
+		return "Too far apart: %d m is the longest cable" % Device.rules()["longest_cable_m"]
+	var step: Step = Step.new()
+	step.laid[_state.new_id()] = {
+		"a": from, "b": to, "wire": signal_wire(ends[0], ends[1]), "port": port,
+	}
+	return _finish(player_id, _do(player_id, {}, [], [], step), step)
+
+
+## Copper wire needed for a signal wire.
+static func signal_wire(a: Dictionary, b: Dictionary) -> int:
+	var length: float = MachineView.plug_of(a).distance_to(MachineView.plug_of(b))
+	return maxi(1, ceili(length * float(Device.rules()["signal_wire_per_m"])))
 
 
 func cut_cable(player_id: String, number: int) -> String:
@@ -136,6 +198,8 @@ func _turn_back(
 	var ids: Dictionary[int, bool] = {}
 	for part: Dictionary in old.added:
 		# A part that fell or was painted by someone else isn't the same any more.
+		if _state.loose.get(_state.loose_with(part["id"]), {}).has("rig"):
+			return RUNNING
 		if not _state.parts.has(part["id"]):
 			from[player_id].pop_back()
 			return CHANGED
@@ -190,6 +254,8 @@ func _do(
 	for id: int in ids:
 		if not _state.parts.has(id):
 			return Host.NOT_POSSIBLE
+		if _state.rigs.has(id):
+			return RUNNING
 		removed.append(_state.parts[id])
 	for id: int in ids:
 		for number: int in _state.cables_at(id):
@@ -252,6 +318,9 @@ func _let_fall(seeds: Array) -> Dictionary[int, Array]:
 	var fallen: Dictionary[int, Array] = {}
 	var most: int = _rules["parts_per_moving_build"]
 	for group: Array in _state.find_loose(seeds):
+		for id: int in group:
+			if _state.rigs.has(id):
+				_break_up(id)
 		for from: int in range(0, group.size(), most):
 			var ids: Array = group.slice(from, from + most)
 			var parts: Array = ids.map(func(id: int) -> Dictionary: return _state.parts[id])
@@ -262,6 +331,15 @@ func _let_fall(seeds: Array) -> Dictionary[int, Array]:
 	return fallen
 
 
+# What a running thing hangs from fell down, so its pieces are only debris now.
+func _break_up(root: int) -> void:
+	for number: int in _state.rigs[root].values().duplicate():
+		var section: Dictionary = _state.loose[number].duplicate()
+		for key: String in ["rig", "body", "owner"]:
+			section.erase(key)
+		_state.set_loose(number, section)
+
+
 # Removes parts from sections that fell. This can't be undone, because the rest
 # has moved on by then.
 func _remove_loose(player_id: String, ids: Dictionary[int, bool]) -> String:
@@ -270,6 +348,8 @@ func _remove_loose(player_id: String, ids: Dictionary[int, bool]) -> String:
 	var number: int = _state.loose_with(ids.keys()[0])
 	if number == 0:
 		return Host.NOT_POSSIBLE
+	if _state.loose[number].has("rig"):
+		return RUNNING
 	var move: Transform3D = _state.loose[number]["move"]
 	var gone: Array = []
 	var left: Array = []

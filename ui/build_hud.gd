@@ -7,7 +7,7 @@ const REFRESH_SECONDS: float = 0.1
 const KEYS: String = (
 	"Left / right mouse: Place / remove     Wheel: Size     Q: Other side     R T Y: Turn (Shift: back)\n"
 	+ "1-9: Shape     P: Shapes, materials, paint     G: Grid     C: Cut a hole     M: Mirror     F: Fly (Space / Ctrl)\n"
-	+ "X: Select     Ctrl+C / V: Copy / paste     Ctrl+Z / Y: Undo / redo     L: Power cable     B: Close"
+	+ "X: Select     Ctrl+C / V: Copy / paste     Ctrl+Z / Y: Undo / redo     L: Cable, signal wire     B: Close"
 )
 
 var _world: GameWorld
@@ -99,6 +99,17 @@ func _describe(tools: BuildTools) -> String:
 				line += ": click the machine to join it to"
 			else:
 				line += ": click two machines. Right mouse takes a cable away"
+		BuildTools.Tool.WIRE:
+			if tools.is_laying_cable():
+				var target: Dictionary = tools.aimed_part()
+				var port: String = tools.aimed_port()
+				line += ": click what the signal should go to" if port.is_empty() or tools.cable_wire() == 0 else (
+					": into \"%s\" of %s, %d copper wire. Q: Other input" % [
+						Device.info_of(target["mat"])["inputs"][port], Parts.name_of(target).to_lower(), tools.cable_wire(),
+					]
+				)
+			else:
+				line += ": click where the signal starts, then where it goes. Right mouse takes a wire away"
 		BuildTools.Tool.PAINT:
 			line += ": %s, %s" % [
 				Items.name_of(tools.draft["mat"]), Parts.rules()["finishes"][tools.draft["finish"]].to_lower(),

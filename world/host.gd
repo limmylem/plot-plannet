@@ -47,7 +47,11 @@ const REQUESTS: Dictionary[String, Array] = {
 	"cut_cable": [TYPE_INT],
 	"undo": [],
 	"redo": [],
+	"wire": [TYPE_INT, TYPE_INT, TYPE_STRING],
 	"switch": [TYPE_INT],
+	"get_up": [],
+	"set_up": [TYPE_INT, TYPE_STRING, TYPE_STRING],
+	"enter_code": [TYPE_INT, TYPE_STRING],
 	"share": [TYPE_INT, TYPE_BOOL],
 	"put": [TYPE_INT, TYPE_STRING, TYPE_INT],
 	"take": [TYPE_INT, TYPE_STRING, TYPE_INT],
@@ -59,6 +63,9 @@ const REQUESTS: Dictionary[String, Array] = {
 
 var building: BuildHost
 var machines: MachineHost
+var rigs: RigHost
+var logic: LogicHost
+var belts: Belts
 
 var _world: GameWorld
 var _state: WorldState
@@ -78,6 +85,9 @@ func _init(world: GameWorld) -> void:
 	_state = world.state
 	building = BuildHost.new(world, self)
 	machines = MachineHost.new(world, self)
+	rigs = RigHost.new(world, self)
+	logic = LogicHost.new(world)
+	belts = Belts.new(world)
 	_rules = _state.gathering
 	_net = DataFile.load_dict(Session.DATA_PATH)
 	_patience = DataFile.load_dict(Market.DATA_PATH)["blocked_patience_s"]
@@ -553,6 +563,22 @@ func request_cable(player_id: String, a: int, b: int) -> String:
 
 func request_cut_cable(player_id: String, number: int) -> String:
 	return building.cut_cable(player_id, number)
+
+
+func request_wire(player_id: String, from: int, to: int, port: String) -> String:
+	return building.lay_wire(player_id, from, to, port)
+
+
+func request_get_up(player_id: String) -> String:
+	return rigs.leave(player_id)
+
+
+func request_set_up(player_id: String, id: int, key: String, text: String) -> String:
+	return machines.set_up(player_id, id, key, text)
+
+
+func request_enter_code(player_id: String, id: int, code: String) -> String:
+	return machines.enter_code(player_id, id, code)
 
 
 func request_switch(player_id: String, id: int) -> String:

@@ -45,7 +45,7 @@ func refresh() -> void:
 	var tools: Control = _add_grid(_choices, 4)
 	for tool: int in [
 		BuildTools.Tool.PLACE, BuildTools.Tool.PAINT, BuildTools.Tool.CUT, BuildTools.Tool.SELECT,
-		BuildTools.Tool.CABLE,
+		BuildTools.Tool.CABLE, BuildTools.Tool.WIRE,
 	]:
 		_add_choice(
 			tools, BuildTools.TOOL_NAMES[tool], _tools.tool == tool,

@@ -121,6 +121,9 @@ func _show_target() -> void:
 	_progress.hide()
 	if _world.build_tools.is_on:
 		return
+	if _world.player.seat > 0:
+		_hint.text = _describe_ride()
+		return
 	var target: Dictionary = tools.pick_up_target()
 	if not target.is_empty():
 		_hint.text = "E: Pick up %s" % target["name"]
@@ -153,6 +156,16 @@ func _show_target() -> void:
 			_hint.text = Items.name_of(ore)
 
 
+func _describe_ride() -> String:
+	var device: Device = _world.state.builds.devices.get(_world.player.tools.looked_at_machine())
+	if device != null and device.kind() in ["lever", "button", "door", "lamp"]:
+		return "%s\nE: %s" % [Items.name_of(device.item), _world.machines.action_for(device.id)]
+	var root: int = _world.state.builds.root_of(_world.player.seat)
+	if not _world.state.builds.rigs.has(root):
+		return "E: Get up"
+	return "W A S D: Drive     Space: Brake     E: Get out"
+
+
 func _describe_machine(id: int) -> String:
 	var device: Device = _world.state.builds.devices.get(id)
 	if device == null:
@@ -164,7 +177,7 @@ func _describe_machine(id: int) -> String:
 	var action: String = _world.machines.action_for(id)
 	if not action.is_empty():
 		var key_line: String = "E: %s" % action
-		if device.kind() in ["door", "lamp", "crank"]:
+		if device.kind() in MachineScreen.QUICK:
 			key_line += "     Shift + E: More"
 		lines.append(key_line)
 	return "\n".join(lines)

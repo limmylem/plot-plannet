@@ -1,7 +1,6 @@
 {
   "format": 1,
   "tick_s": 0.25,
-  "wire_per_m": 1,
   "longest_cable_m": 20,
   "cables_per_machine": 12,
   "coal_joules": 60000,
@@ -26,5 +25,9 @@
   "lights_within_m": 60,
   "cable_shown_m": 120,
   "door_degrees_per_s": 260,
-  "door_open_deg": 95
+  "door_open_deg": 95,
+  "wire_per_m": 1,
+  "signal_wire_per_m": 0.25,
+  "signal_updates_per_second": 20,
+  "wires_per_machine": 16
 }

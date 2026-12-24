@@ -101,34 +101,51 @@
     },
     "hinge": {
       "name": "Hinge", "stack": 50,
+      "device": {"kind": "joint", "joint": "hinge", "mount": true, "size": [1, 0.2, 0.2], "mass": 4, "smallest": 0.5, "largest": 4, "settings": [
+        {"key": "limit", "name": "Opens at most", "first": 110, "lowest": 10, "highest": 170, "step": 5, "unit": "°"}
+      ]},
       "model": [
-        {"shape": "box", "size": [0.12, 0.2, 0.02], "at": [0.07, 0, 0], "color": "#8C949C"},
-        {"shape": "box", "size": [0.12, 0.2, 0.02], "at": [-0.07, 0, 0], "color": "#8C949C"},
-        {"shape": "cylinder", "size": [0.03, 0.22, 0.03], "at": [0, 0, 0.01], "color": "#4A4F57"}
+        {"shape": "box", "size": [1, 0.06, 0.2], "at": [0, -0.07, 0], "color": "#4A4F57"},
+        {"shape": "cylinder", "size": [0.12, 1, 0.12], "at": [0, 0, 0], "color": "#8C949C", "tilt": [0, 0, 90]},
+        {"shape": "box", "size": [0.96, 0.06, 0.16], "at": [0, 0.07, 0], "color": "#D9773D", "part": "head"}
       ]
     },
     "wheel_axle": {
       "name": "Wheel axle", "stack": 50,
+      "device": {"kind": "joint", "joint": "axle", "mount": true, "size": [0.3, 0.3, 0.3], "mass": 4, "smallest": 0.5, "largest": 3},
       "model": [
-        {"shape": "cylinder", "size": [0.05, 0.4, 0.05], "at": [0, 0, 0], "color": "#8C949C"},
-        {"shape": "cylinder", "size": [0.12, 0.04, 0.12], "at": [0, 0.19, 0], "color": "#4A4F57"},
-        {"shape": "cylinder", "size": [0.12, 0.04, 0.12], "at": [0, -0.19, 0], "color": "#4A4F57"}
+        {"shape": "cylinder", "size": [0.3, 0.1, 0.3], "at": [0, -0.1, 0], "color": "#4A4F57"},
+        {"shape": "cylinder", "size": [0.12, 0.2, 0.12], "at": [0, 0, 0], "color": "#8C949C"},
+        {"shape": "cylinder", "size": [0.24, 0.08, 0.24], "at": [0, 0.11, 0], "color": "#D9773D", "part": "head"}
       ]
     },
     "small_motor": {
       "name": "Small motor", "stack": 20,
+      "device": {"kind": "joint", "joint": "motor", "mount": true, "size": [0.4, 0.4, 0.4], "mass": 12, "smallest": 0.5, "largest": 3, "watts": 150, "newton_metres": 400, "inputs": {"run": "run"}, "settings": [
+        {"key": "mode", "name": "Does", "first": "spin", "choices": {"spin": "Keeps turning", "angle": "Turns to an angle"}},
+        {"key": "speed", "name": "Speed", "first": 30, "lowest": -300, "highest": 300, "step": 5, "unit": "turns a minute"},
+        {"key": "angle", "name": "Angle", "first": 90, "lowest": -180, "highest": 180, "step": 5, "unit": "°"}
+      ]},
       "model": [
-        {"shape": "cylinder", "size": [0.2, 0.26, 0.2], "at": [0, 0, 0], "color": "#4A4F57"},
-        {"shape": "cylinder", "size": [0.22, 0.05, 0.22], "at": [0, 0.08, 0], "color": "#D9773D"},
-        {"shape": "cylinder", "size": [0.05, 0.12, 0.05], "at": [0, 0.18, 0], "color": "#8C949C"}
+        {"shape": "cylinder", "size": [0.4, 0.28, 0.4], "at": [0, -0.06, 0], "color": "#3E6A8A"},
+        {"shape": "box", "size": [0.4, 0.05, 0.4], "at": [0, -0.175, 0], "color": "#4A4F57"},
+        {"shape": "cylinder", "size": [0.12, 0.1, 0.12], "at": [0, 0.1, 0], "color": "#8C949C", "part": "head"},
+        {"shape": "cylinder", "size": [0.28, 0.06, 0.28], "at": [0, 0.17, 0], "color": "#D9773D", "part": "head"}
       ]
     },
     "wheel": {
       "name": "Wheel", "stack": 20,
+      "device": {"kind": "wheel", "mount": true, "size": [0.6, 0.25, 0.6], "mass": 12, "smallest": 0.5, "largest": 4, "watts": 250, "inputs": {"drive": "drive", "steer": "steer"}, "settings": [
+        {"key": "steers", "name": "Steers", "first": "auto", "choices": {"auto": "If it is in front", "yes": "Always", "other": "The other way", "no": "Never"}},
+        {"key": "drives", "name": "Drives", "first": "yes", "choices": {"yes": "Yes", "no": "No"}}
+      ]},
       "model": [
-        {"shape": "cylinder", "size": [0.5, 0.16, 0.5], "at": [0, 0, 0], "color": "#22252B"},
-        {"shape": "cylinder", "size": [0.28, 0.17, 0.28], "at": [0, 0, 0], "color": "#8C949C"},
-        {"shape": "cylinder", "size": [0.08, 0.19, 0.08], "at": [0, 0, 0], "color": "#4A4F57"}
+        {"shape": "cylinder", "size": [0.6, 0.2, 0.6], "at": [0, 0, 0], "color": "#22252B"},
+        {"shape": "cylinder", "size": [0.34, 0.22, 0.34], "at": [0, 0, 0], "color": "#8C949C"},
+        {"shape": "box", "size": [0.3, 0.24, 0.05], "at": [0, 0, 0], "color": "#D9773D"},
+        {"shape": "box", "size": [0.05, 0.24, 0.3], "at": [0, 0, 0], "color": "#D9773D"},
+        {"shape": "box", "size": [0.1, 0.21, 0.58], "at": [0, 0, 0], "color": "#33373E"},
+        {"shape": "box", "size": [0.58, 0.21, 0.1], "at": [0, 0, 0], "color": "#33373E"}
       ]
     },
     "circuit_board": {
@@ -164,7 +181,8 @@
       ]
     },
     "campfire": {
-      "name": "Campfire", "stack": 5, "device": {"kind": "fire", "size": [1, 0.5, 1], "mass": 40, "smallest": 0.7, "largest": 1.5, "light": {"energy": 2.4, "range_m": 14, "color": "#FFB066"}},
+      "name": "Campfire", "stack": 5,
+      "device": {"kind": "fire", "size": [1, 0.5, 1], "mass": 40, "smallest": 0.7, "largest": 1.5, "light": {"energy": 2.4, "range_m": 14, "color": "#FFB066"}},
       "model": [
         {"shape": "box", "size": [0.9, 0.14, 0.16], "at": [0, -0.12, 0], "color": "#6E4B2E"},
         {"shape": "box", "size": [0.16, 0.14, 0.9], "at": [0, -0.08, 0], "color": "#6E4B2E"},
@@ -178,7 +196,8 @@
       ]
     },
     "workbench": {
-      "name": "Workbench", "stack": 5, "device": {"kind": "station", "size": [1.6, 1, 0.8], "mass": 90, "smallest": 0.75, "largest": 1.5, "watts": 0},
+      "name": "Workbench", "stack": 5,
+      "device": {"kind": "station", "size": [1.6, 1, 0.8], "mass": 90, "smallest": 0.75, "largest": 1.5, "watts": 0},
       "model": [
         {"shape": "box", "size": [1.6, 0.1, 0.8], "at": [0, 0.27, 0], "color": "#C98F5A"},
         {"shape": "box", "size": [0.12, 0.72, 0.12], "at": [-0.7, -0.14, 0.3], "color": "#6E4B2E"},
@@ -193,7 +212,8 @@
       ]
     },
     "furnace": {
-      "name": "Furnace", "stack": 5, "device": {"kind": "station", "size": [1.2, 1.6, 1.2], "mass": 1400, "smallest": 0.75, "largest": 1.5, "watts": 0},
+      "name": "Furnace", "stack": 5,
+      "device": {"kind": "station", "size": [1.2, 1.6, 1.2], "mass": 1400, "smallest": 0.75, "largest": 1.5, "watts": 0},
       "model": [
         {"shape": "box", "size": [1.2, 1.1, 1.2], "at": [0, -0.25, 0], "color": "#8A8782"},
         {"shape": "box", "size": [0.9, 0.25, 0.9], "at": [0, 0.42, 0], "color": "#5E5C59"},
@@ -204,7 +224,8 @@
       ]
     },
     "machine_workshop": {
-      "name": "Machine workshop", "stack": 5, "device": {"kind": "station", "size": [2, 1.5, 1], "mass": 620, "smallest": 0.75, "largest": 1.5, "watts": 200},
+      "name": "Machine workshop", "stack": 5,
+      "device": {"kind": "station", "size": [2, 1.5, 1], "mass": 620, "smallest": 0.75, "largest": 1.5, "watts": 200},
       "model": [
         {"shape": "box", "size": [2, 0.7, 1], "at": [0, -0.4, 0], "color": "#4A4F57"},
         {"shape": "box", "size": [2, 0.08, 1], "at": [0, 0, 0], "color": "#8C949C"},
@@ -217,7 +238,8 @@
       ]
     },
     "arc_furnace": {
-      "name": "Arc furnace", "stack": 5, "device": {"kind": "station", "size": [1.6, 2, 1.6], "mass": 1800, "smallest": 0.75, "largest": 1.5, "watts": 1000},
+      "name": "Arc furnace", "stack": 5,
+      "device": {"kind": "station", "size": [1.6, 2, 1.6], "mass": 1800, "smallest": 0.75, "largest": 1.5, "watts": 1000},
       "model": [
         {"shape": "cylinder", "size": [1.6, 1.1, 1.6], "at": [0, -0.45, 0], "color": "#7A3F33"},
         {"shape": "cylinder", "size": [1.3, 0.2, 1.3], "at": [0, 0.18, 0], "color": "#4A4F57"},
@@ -229,7 +251,8 @@
       ]
     },
     "electronics_lab": {
-      "name": "Electronics lab", "stack": 5, "device": {"kind": "station", "size": [2, 1.4, 0.9], "mass": 420, "smallest": 0.75, "largest": 1.5, "watts": 500},
+      "name": "Electronics lab", "stack": 5,
+      "device": {"kind": "station", "size": [2, 1.4, 0.9], "mass": 420, "smallest": 0.75, "largest": 1.5, "watts": 500},
       "model": [
         {"shape": "box", "size": [2, 0.08, 0.9], "at": [0, 0.06, 0], "color": "#E9EEF2"},
         {"shape": "box", "size": [0.08, 0.72, 0.8], "at": [-0.92, -0.34, 0], "color": "#8C949C"},
@@ -243,7 +266,8 @@
       ]
     },
     "refinery": {
-      "name": "Refinery", "stack": 5, "device": {"kind": "station", "size": [1.6, 2.6, 1.4], "mass": 1500, "smallest": 0.75, "largest": 1.5, "watts": 500},
+      "name": "Refinery", "stack": 5,
+      "device": {"kind": "station", "size": [1.6, 2.6, 1.4], "mass": 1500, "smallest": 0.75, "largest": 1.5, "watts": 500},
       "model": [
         {"shape": "cylinder", "size": [0.9, 2.2, 0.9], "at": [-0.3, -0.1, 0], "color": "#D8DDE2"},
         {"shape": "ball", "size": [0.9, 0.4, 0.9], "at": [-0.3, 1.0, 0], "color": "#D8DDE2"},
@@ -255,7 +279,8 @@
       ]
     },
     "chest": {
-      "name": "Chest", "stack": 5, "device": {"kind": "chest", "size": [1, 0.7, 0.6], "mass": 30, "smallest": 0.6, "largest": 2, "units": 1200, "slots": 24},
+      "name": "Chest", "stack": 5,
+      "device": {"kind": "chest", "size": [1, 0.7, 0.6], "mass": 30, "smallest": 0.6, "largest": 2, "units": 1200, "slots": 24, "gives": "how much is in it"},
       "model": [
         {"shape": "box", "size": [1, 0.45, 0.6], "at": [0, -0.125, 0], "color": "#A8794B"},
         {"shape": "box", "size": [1, 0.22, 0.6], "at": [0, 0.22, 0], "color": "#C98F5A"},
@@ -266,7 +291,8 @@
       ]
     },
     "door": {
-      "name": "Door", "stack": 10, "device": {"kind": "door", "size": [1, 2, 0.1], "mass": 22, "smallest": 0.5, "largest": 2.5},
+      "name": "Door", "stack": 10,
+      "device": {"kind": "door", "size": [1, 2, 0.1], "mass": 22, "smallest": 0.5, "largest": 2.5, "inputs": {"open": "open"}},
       "model": [
         {"shape": "box", "size": [0.98, 1.98, 0.06], "at": [0, 0, 0], "color": "#A8794B"},
         {"shape": "box", "size": [0.12, 2, 0.1], "at": [-0.44, 0, 0], "color": "#6E4B2E"},
@@ -278,7 +304,8 @@
       ]
     },
     "lamp": {
-      "name": "Lamp", "stack": 20, "device": {"kind": "lamp", "size": [0.4, 0.4, 0.4], "mass": 2, "smallest": 0.5, "largest": 2.5, "watts": 20, "light": {"energy": 2.6, "range_m": 16, "color": "#FFE0A8"}},
+      "name": "Lamp", "stack": 20,
+      "device": {"kind": "lamp", "size": [0.4, 0.4, 0.4], "mass": 2, "smallest": 0.5, "largest": 2.5, "watts": 20, "light": {"energy": 2.6, "range_m": 16, "color": "#FFE0A8"}, "inputs": {"on": "on"}},
       "model": [
         {"shape": "cylinder", "size": [0.4, 0.06, 0.4], "at": [0, 0.17, 0], "color": "#4A4F57"},
         {"shape": "ball", "size": [0.3, 0.3, 0.3], "at": [0, -0.02, 0], "color": "#FFE9B8", "finish": "glow"},
@@ -290,7 +317,8 @@
       ]
     },
     "hand_crank": {
-      "name": "Hand crank", "stack": 5, "device": {"kind": "crank", "size": [0.7, 1.1, 0.6], "mass": 60, "smallest": 0.75, "largest": 1.5, "makes": 250},
+      "name": "Hand crank", "stack": 5,
+      "device": {"kind": "crank", "size": [0.7, 1.1, 0.6], "mass": 60, "smallest": 0.75, "largest": 1.5, "makes": 250},
       "model": [
         {"shape": "box", "size": [0.5, 0.7, 0.5], "at": [-0.05, -0.2, 0], "color": "#3E6A8A"},
         {"shape": "box", "size": [0.6, 0.08, 0.6], "at": [-0.05, -0.5, 0], "color": "#4A4F57"},
@@ -301,7 +329,8 @@
       ]
     },
     "coal_generator": {
-      "name": "Coal generator", "stack": 5, "device": {"kind": "coal", "size": [1.8, 1.5, 1], "mass": 900, "smallest": 0.75, "largest": 1.5, "makes": 1000, "units": 200, "slots": 0, "takes": ["coal"]},
+      "name": "Coal generator", "stack": 5,
+      "device": {"kind": "coal", "size": [1.8, 1.5, 1], "mass": 900, "smallest": 0.75, "largest": 1.5, "makes": 1000, "units": 200, "slots": 0, "takes": ["coal"], "inputs": {"on": "on"}},
       "model": [
         {"shape": "box", "size": [1.8, 0.15, 1], "at": [0, -0.67, 0], "color": "#5E5C59"},
         {"shape": "box", "size": [1, 0.9, 0.9], "at": [-0.35, -0.15, 0], "color": "#9A4B3A"},
@@ -312,7 +341,8 @@
       ]
     },
     "solar_panel": {
-      "name": "Solar panel", "stack": 5, "device": {"kind": "sun", "size": [2, 0.5, 1.4], "mass": 35, "smallest": 0.75, "largest": 1.5, "makes": 200},
+      "name": "Solar panel", "stack": 5,
+      "device": {"kind": "sun", "size": [2, 0.5, 1.4], "mass": 35, "smallest": 0.75, "largest": 1.5, "makes": 200},
       "model": [
         {"shape": "box", "size": [2, 0.06, 1.45], "at": [0, 0.02, 0], "tilt": [14, 0, 0], "color": "#1F3F77", "finish": "gloss"},
         {"shape": "box", "size": [0.03, 0.07, 1.45], "at": [-0.33, 0.03, 0], "tilt": [14, 0, 0], "color": "#CFE8F0"},
@@ -325,7 +355,8 @@
       ]
     },
     "wind_turbine": {
-      "name": "Wind turbine", "stack": 5, "device": {"kind": "wind", "size": [2.2, 5, 0.7], "mass": 420, "smallest": 0.75, "largest": 1.5, "makes": 400},
+      "name": "Wind turbine", "stack": 5,
+      "device": {"kind": "wind", "size": [2.2, 5, 0.7], "mass": 420, "smallest": 0.75, "largest": 1.5, "makes": 400},
       "model": [
         {"shape": "cylinder", "size": [0.24, 4, 0.24], "at": [0, -0.5, -0.1], "color": "#E9EEF2"},
         {"shape": "box", "size": [0.3, 0.3, 0.7], "at": [0, 1.4, 0], "color": "#8C949C"},
@@ -337,7 +368,8 @@
       ]
     },
     "water_wheel": {
-      "name": "Water wheel", "stack": 5, "device": {"kind": "water", "size": [2, 2, 0.8], "mass": 300, "smallest": 0.75, "largest": 1.5, "makes": 150},
+      "name": "Water wheel", "stack": 5,
+      "device": {"kind": "water", "size": [2, 2, 0.8], "mass": 300, "smallest": 0.75, "largest": 1.5, "makes": 150},
       "model": [
         {"shape": "cylinder", "size": [1.7, 0.1, 1.7], "at": [0, 0, 0.32], "tilt": [90, 0, 0], "color": "#A8794B"},
         {"shape": "cylinder", "size": [1.7, 0.1, 1.7], "at": [0, 0, -0.32], "tilt": [90, 0, 0], "color": "#A8794B"},
@@ -349,7 +381,8 @@
       ]
     },
     "battery": {
-      "name": "Battery", "stack": 10, "device": {"kind": "battery", "size": [0.6, 0.8, 0.4], "mass": 70, "smallest": 0.75, "largest": 1.5, "joules": 200000, "most_watts": 1000},
+      "name": "Battery", "stack": 10,
+      "device": {"kind": "battery", "size": [0.6, 0.8, 0.4], "mass": 70, "smallest": 0.75, "largest": 1.5, "joules": 200000, "most_watts": 1000, "gives": "how full it is, in %"},
       "model": [
         {"shape": "box", "size": [0.6, 0.66, 0.4], "at": [0, -0.07, 0], "color": "#2F3A46"},
         {"shape": "box", "size": [0.62, 0.12, 0.42], "at": [0, -0.1, 0], "color": "#76B041"},
@@ -359,7 +392,8 @@
       ]
     },
     "pump": {
-      "name": "Oil pump", "stack": 5, "device": {"kind": "pump", "size": [1.6, 2, 0.9], "mass": 700, "smallest": 0.75, "largest": 1.5, "watts": 150, "units": 1000, "slots": 0, "oil_per_second": 5},
+      "name": "Oil pump", "stack": 5,
+      "device": {"kind": "pump", "size": [1.6, 2, 0.9], "mass": 700, "smallest": 0.75, "largest": 1.5, "watts": 150, "units": 1000, "slots": 0, "oil_per_second": 5, "inputs": {"on": "on"}},
       "model": [
         {"shape": "box", "size": [1.6, 0.15, 0.9], "at": [0, -0.92, 0], "color": "#5E5C59"},
         {"shape": "box", "size": [0.12, 1.3, 0.12], "at": [0.1, -0.25, 0.25], "tilt": [14, 0, 0], "color": "#D9573B"},
@@ -368,6 +402,184 @@
         {"shape": "box", "size": [0.25, 0.5, 0.25], "at": [-0.68, 0.3, 0], "color": "#F2C94C"},
         {"shape": "cylinder", "size": [0.08, 1.1, 0.08], "at": [-0.68, -0.4, 0], "color": "#8C949C"},
         {"shape": "box", "size": [0.5, 0.45, 0.5], "at": [0.5, -0.65, 0], "color": "#4A4F57"}
+      ]
+    },
+    "slider": {
+      "name": "Slider", "stack": 50,
+      "device": {"kind": "joint", "joint": "slider", "mount": true, "size": [1.5, 0.15, 0.4], "mass": 10, "smallest": 0.4, "largest": 4, "watts": 50, "newtons": 3000, "inputs": {"out": "move"}, "settings": [
+        {"key": "distance", "name": "Moves", "first": 1.5, "lowest": 0.25, "highest": 8, "step": 0.25, "unit": "m"},
+        {"key": "speed", "name": "Speed", "first": 1, "lowest": 0.1, "highest": 4, "step": 0.1, "unit": "m a second"}
+      ]},
+      "model": [
+        {"shape": "box", "size": [1.5, 0.05, 0.4], "at": [0, -0.05, 0], "color": "#4A4F57"},
+        {"shape": "box", "size": [1.5, 0.05, 0.06], "at": [0, 0, 0.13], "color": "#8C949C"},
+        {"shape": "box", "size": [1.5, 0.05, 0.06], "at": [0, 0, -0.13], "color": "#8C949C"},
+        {"shape": "box", "size": [0.5, 0.05, 0.36], "at": [0, 0.05, 0], "color": "#D9773D", "part": "head"}
+      ]
+    },
+    "piston": {
+      "name": "Piston", "stack": 20,
+      "device": {"kind": "joint", "joint": "piston", "mount": true, "size": [0.5, 0.5, 0.5], "mass": 25, "smallest": 0.4, "largest": 3, "watts": 200, "newtons": 30000, "inputs": {"out": "push out"}, "settings": [
+        {"key": "distance", "name": "Pushes out", "first": 2, "lowest": 0.25, "highest": 8, "step": 0.25, "unit": "m"},
+        {"key": "speed", "name": "Speed", "first": 1, "lowest": 0.1, "highest": 4, "step": 0.1, "unit": "m a second"}
+      ]},
+      "model": [
+        {"shape": "box", "size": [0.5, 0.06, 0.5], "at": [0, -0.22, 0], "color": "#4A4F57"},
+        {"shape": "cylinder", "size": [0.36, 0.38, 0.36], "at": [0, 0, 0], "color": "#3E6A8A"},
+        {"shape": "cylinder", "size": [0.16, 0.46, 0.16], "at": [0, 0.01, 0], "color": "#8C949C", "part": "stretch"},
+        {"shape": "box", "size": [0.46, 0.06, 0.46], "at": [0, 0.22, 0], "color": "#D9773D", "part": "head"}
+      ]
+    },
+    "ball_joint": {
+      "name": "Ball joint", "stack": 50,
+      "device": {"kind": "joint", "joint": "ball", "mount": true, "size": [0.3, 0.3, 0.3], "mass": 4, "smallest": 0.5, "largest": 3},
+      "model": [
+        {"shape": "cylinder", "size": [0.3, 0.08, 0.3], "at": [0, -0.11, 0], "color": "#4A4F57"},
+        {"shape": "ball", "size": [0.22, 0.22, 0.22], "at": [0, 0, 0], "color": "#8C949C", "part": "head"},
+        {"shape": "cylinder", "size": [0.24, 0.06, 0.24], "at": [0, 0.12, 0], "color": "#D9773D", "part": "head"}
+      ]
+    },
+    "spring": {
+      "name": "Spring", "stack": 50,
+      "device": {"kind": "joint", "joint": "spring", "mount": true, "size": [0.4, 0.5, 0.4], "mass": 5, "smallest": 0.5, "largest": 3, "settings": [
+        {"key": "stiff", "name": "Stiffness", "first": 2, "lowest": 0.5, "highest": 6, "step": 0.5, "unit": "swings a second"}
+      ]},
+      "model": [
+        {"shape": "box", "size": [0.36, 0.05, 0.36], "at": [0, -0.225, 0], "color": "#4A4F57"},
+        {"shape": "box", "size": [0.36, 0.05, 0.36], "at": [0, 0.225, 0], "color": "#D9773D", "part": "head"},
+        {"shape": "cylinder", "size": [0.3, 0.03, 0.3], "at": [0, -0.17, 0], "color": "#8C949C", "tilt": [-8, 0, 0], "part": "stretch"},
+        {"shape": "cylinder", "size": [0.3, 0.03, 0.3], "at": [0, -0.10200000000000001, 0], "color": "#8C949C", "tilt": [8, 0, 0], "part": "stretch"},
+        {"shape": "cylinder", "size": [0.3, 0.03, 0.3], "at": [0, -0.034, 0], "color": "#8C949C", "tilt": [-8, 0, 0], "part": "stretch"},
+        {"shape": "cylinder", "size": [0.3, 0.03, 0.3], "at": [0, 0.034, 0], "color": "#8C949C", "tilt": [8, 0, 0], "part": "stretch"},
+        {"shape": "cylinder", "size": [0.3, 0.03, 0.3], "at": [0, 0.10200000000000001, 0], "color": "#8C949C", "tilt": [-8, 0, 0], "part": "stretch"},
+        {"shape": "cylinder", "size": [0.3, 0.03, 0.3], "at": [0, 0.17, 0], "color": "#8C949C", "tilt": [8, 0, 0], "part": "stretch"}
+      ]
+    },
+    "rope": {
+      "name": "Rope", "stack": 50,
+      "device": {"kind": "joint", "joint": "rope", "mount": true, "size": [0.08, 2, 0.08], "mass": 2, "smallest": 0.125, "largest": 4},
+      "model": [
+        {"shape": "cylinder", "size": [0.05, 2, 0.05], "at": [0, 0, 0], "color": "#C9A66B", "part": "head"},
+        {"shape": "ball", "size": [0.08, 0.08, 0.08], "at": [0, 0.96, 0], "color": "#4A4F57", "part": "head"},
+        {"shape": "ball", "size": [0.08, 0.08, 0.08], "at": [0, -0.96, 0], "color": "#4A4F57", "part": "head"}
+      ]
+    },
+    "vehicle_stand": {
+      "name": "Vehicle stand", "stack": 10,
+      "device": {"kind": "joint", "joint": "stand", "mount": true, "size": [1.2, 0.6, 1.2], "mass": 60, "smallest": 0.5, "largest": 2},
+      "model": [
+        {"shape": "box", "size": [1.2, 0.1, 1.2], "at": [0, -0.25, 0], "color": "#4A4F57"},
+        {"shape": "box", "size": [0.12, 0.45, 0.12], "at": [0.4, -0.02, 0.4], "color": "#F2C94C"},
+        {"shape": "box", "size": [0.12, 0.45, 0.12], "at": [-0.4, -0.02, 0.4], "color": "#F2C94C"},
+        {"shape": "box", "size": [0.12, 0.45, 0.12], "at": [0.4, -0.02, -0.4], "color": "#F2C94C"},
+        {"shape": "box", "size": [0.12, 0.45, 0.12], "at": [-0.4, -0.02, -0.4], "color": "#F2C94C"},
+        {"shape": "box", "size": [1.1, 0.08, 0.2], "at": [0, 0.26, 0.4], "color": "#D9773D"},
+        {"shape": "box", "size": [1.1, 0.08, 0.2], "at": [0, 0.26, -0.4], "color": "#D9773D"}
+      ]
+    },
+    "seat": {
+      "name": "Seat", "stack": 10,
+      "device": {"kind": "seat", "size": [0.6, 0.9, 0.6], "mass": 10, "smallest": 0.8, "largest": 1.5, "gives": "forward and back"},
+      "model": [
+        {"shape": "box", "size": [0.6, 0.12, 0.6], "at": [0, -0.15, 0], "color": "#D9573B"},
+        {"shape": "box", "size": [0.6, 0.7, 0.1], "at": [0, 0.1, 0.25], "color": "#D9573B"},
+        {"shape": "box", "size": [0.5, 0.24, 0.5], "at": [0, -0.33, 0], "color": "#4A4F57"}
+      ]
+    },
+    "steering_wheel": {
+      "name": "Steering wheel", "stack": 10,
+      "device": {"kind": "steering", "size": [0.5, 0.7, 0.3], "mass": 5, "smallest": 0.7, "largest": 1.5, "gives": "left and right"},
+      "model": [
+        {"shape": "box", "size": [0.08, 0.55, 0.08], "at": [0, -0.1, -0.06], "color": "#4A4F57", "tilt": [14, 0, 0]},
+        {"shape": "cylinder", "size": [0.46, 0.05, 0.46], "at": [0, 0.2, 0.05], "color": "#22252B", "tilt": [65, 0, 0]},
+        {"shape": "cylinder", "size": [0.14, 0.07, 0.14], "at": [0, 0.2, 0.05], "color": "#D9773D", "tilt": [65, 0, 0]}
+      ]
+    },
+    "lever": {
+      "name": "Lever", "stack": 50,
+      "device": {"kind": "lever", "mount": true, "size": [0.2, 0.4, 0.2], "mass": 2, "smallest": 0.5, "largest": 2, "gives": "on or off"},
+      "model": [
+        {"shape": "box", "size": [0.2, 0.08, 0.2], "at": [0, -0.16, 0], "color": "#4A4F57"},
+        {"shape": "box", "size": [0.04, 0.3, 0.04], "at": [0, 0.02, 0.04], "color": "#8C949C", "tilt": [20, 0, 0]},
+        {"shape": "ball", "size": [0.09, 0.09, 0.09], "at": [0, 0.15, 0.08], "color": "#D9573B"}
+      ]
+    },
+    "button": {
+      "name": "Button", "stack": 50,
+      "device": {"kind": "button", "mount": true, "size": [0.25, 0.12, 0.25], "mass": 1, "smallest": 0.5, "largest": 3, "gives": "on for a moment", "settings": [
+        {"key": "seconds", "name": "Stays on", "first": 1, "lowest": 0.5, "highest": 60, "step": 0.5, "unit": "s"}
+      ]},
+      "model": [
+        {"shape": "box", "size": [0.25, 0.06, 0.25], "at": [0, -0.03, 0], "color": "#4A4F57"},
+        {"shape": "cylinder", "size": [0.16, 0.06, 0.16], "at": [0, 0.03, 0], "color": "#D9573B"}
+      ]
+    },
+    "keypad": {
+      "name": "Keypad", "stack": 20,
+      "device": {"kind": "keypad", "mount": true, "size": [0.3, 0.12, 0.4], "mass": 1, "smallest": 0.7, "largest": 2, "gives": "on after the right code", "settings": [
+        {"key": "seconds", "name": "Stays on", "first": 5, "lowest": 1, "highest": 60, "step": 1, "unit": "s"}
+      ]},
+      "model": [
+        {"shape": "box", "size": [0.3, 0.08, 0.4], "at": [0, -0.02, 0], "color": "#4A4F57"},
+        {"shape": "box", "size": [0.24, 0.02, 0.08], "at": [0, 0.03, -0.13], "color": "#8FE0A0", "finish": "glow"},
+        {"shape": "box", "size": [0.06, 0.03, 0.06], "at": [-0.08, 0.03, -0.03], "color": "#D8DDE2"},
+        {"shape": "box", "size": [0.06, 0.03, 0.06], "at": [0.0, 0.03, -0.03], "color": "#D8DDE2"},
+        {"shape": "box", "size": [0.06, 0.03, 0.06], "at": [0.08, 0.03, -0.03], "color": "#D8DDE2"},
+        {"shape": "box", "size": [0.06, 0.03, 0.06], "at": [-0.08, 0.03, 0.05], "color": "#D8DDE2"},
+        {"shape": "box", "size": [0.06, 0.03, 0.06], "at": [0.0, 0.03, 0.05], "color": "#D8DDE2"},
+        {"shape": "box", "size": [0.06, 0.03, 0.06], "at": [0.08, 0.03, 0.05], "color": "#D8DDE2"},
+        {"shape": "box", "size": [0.06, 0.03, 0.06], "at": [-0.08, 0.03, 0.13], "color": "#D8DDE2"},
+        {"shape": "box", "size": [0.06, 0.03, 0.06], "at": [0.0, 0.03, 0.13], "color": "#D8DDE2"},
+        {"shape": "box", "size": [0.06, 0.03, 0.06], "at": [0.08, 0.03, 0.13], "color": "#D8DDE2"}
+      ]
+    },
+    "sensor": {
+      "name": "Sensor", "stack": 50,
+      "device": {"kind": "sensor", "mount": true, "size": [0.25, 0.2, 0.25], "mass": 1, "smallest": 0.5, "largest": 3, "gives": "what it senses", "settings": [
+        {"key": "senses", "name": "Senses", "first": "player", "choices": {"player": "Players nearby", "distance": "Distance ahead", "touch": "Being touched", "light": "Light", "weight": "Weight on it", "item": "Items nearby", "speed": "Its speed", "height": "Its height", "timer": "Blinks"}},
+        {"key": "range", "name": "Reaches", "first": 4, "lowest": 0.5, "highest": 20, "step": 0.5, "unit": "m"},
+        {"key": "seconds", "name": "Blinks every", "first": 1, "lowest": 0.1, "highest": 60, "step": 0.1, "unit": "s"}
+      ]},
+      "model": [
+        {"shape": "box", "size": [0.25, 0.1, 0.25], "at": [0, -0.05, 0], "color": "#4A4F57"},
+        {"shape": "ball", "size": [0.18, 0.18, 0.18], "at": [0, 0.01, 0], "color": "#7FD0F0", "finish": "glow"}
+      ]
+    },
+    "logic_part": {
+      "name": "Logic part", "stack": 50,
+      "device": {"kind": "logic", "mount": true, "size": [0.3, 0.1, 0.2], "mass": 1, "smallest": 0.7, "largest": 3, "gives": "its answer", "inputs": {"a": "A", "b": "B"}, "settings": [
+        {"key": "does", "name": "Does", "first": "and", "choices": {"and": "A and B", "or": "A or B", "not": "Not A", "compare": "Compares A with B", "add": "A plus B", "multiply": "A times B", "random": "Random number", "counter": "Counts A", "timer": "Waits, then on", "memory": "Remembers A", "switch": "Lets A through"}},
+        {"key": "compare", "name": "Is A", "first": "more", "choices": {"more": "More than B", "less": "Less than B", "same": "The same as B"}},
+        {"key": "number", "name": "B without a wire", "first": 1, "lowest": -1000, "highest": 1000, "step": 1, "unit": ""},
+        {"key": "seconds", "name": "Waits", "first": 1, "lowest": 0.1, "highest": 600, "step": 0.1, "unit": "s"}
+      ]},
+      "model": [
+        {"shape": "box", "size": [0.3, 0.05, 0.2], "at": [0, -0.025, 0], "color": "#2E7D4F"},
+        {"shape": "box", "size": [0.14, 0.05, 0.1], "at": [0, 0.02, 0], "color": "#22252B"},
+        {"shape": "box", "size": [0.02, 0.03, 0.03], "at": [-0.1, 0.01, -0.05], "color": "#F2C94C"},
+        {"shape": "box", "size": [0.02, 0.03, 0.03], "at": [-0.1, 0.01, 0.05], "color": "#F2C94C"},
+        {"shape": "box", "size": [0.02, 0.03, 0.03], "at": [0.1, 0.01, -0.05], "color": "#F2C94C"},
+        {"shape": "box", "size": [0.02, 0.03, 0.03], "at": [0.1, 0.01, 0.05], "color": "#F2C94C"}
+      ]
+    },
+    "conveyor": {
+      "name": "Conveyor", "stack": 50,
+      "device": {"kind": "conveyor", "size": [1, 0.3, 2], "mass": 60, "smallest": 0.5, "largest": 4, "watts": 50, "inputs": {"on": "on"}, "settings": [
+        {"key": "speed", "name": "Speed", "first": 1.5, "lowest": 0.25, "highest": 5, "step": 0.25, "unit": "m a second"},
+        {"key": "takes", "name": "Takes things out of a chest behind it", "first": "yes", "choices": {"yes": "Yes", "no": "No"}}
+      ]},
+      "model": [
+        {"shape": "box", "size": [0.84, 0.26, 2], "at": [0, 0, 0], "color": "#22252B"},
+        {"shape": "box", "size": [0.08, 0.3, 2], "at": [0.46, 0, 0], "color": "#D9773D"},
+        {"shape": "box", "size": [0.08, 0.3, 2], "at": [-0.46, 0, 0], "color": "#D9773D"},
+        {"shape": "box", "size": [0.5, 0.01, 0.06], "at": [0, 0.135, -0.75], "color": "#F2C94C"},
+        {"shape": "box", "size": [0.5, 0.01, 0.06], "at": [0, 0.135, -0.25], "color": "#F2C94C"},
+        {"shape": "box", "size": [0.5, 0.01, 0.06], "at": [0, 0.135, 0.25], "color": "#F2C94C"},
+        {"shape": "box", "size": [0.5, 0.01, 0.06], "at": [0, 0.135, 0.75], "color": "#F2C94C"},
+        {"shape": "box", "size": [0.2, 0.012, 0.06], "at": [0, 0.135, -0.83], "color": "#F2C94C"},
+        {"shape": "box", "size": [0.2, 0.012, 0.06], "at": [0, 0.135, -0.33], "color": "#F2C94C"},
+        {"shape": "box", "size": [0.2, 0.012, 0.06], "at": [0, 0.135, 0.16999999999999998], "color": "#F2C94C"},
+        {"shape": "box", "size": [0.2, 0.012, 0.06], "at": [0, 0.135, 0.67], "color": "#F2C94C"}
       ]
     }
   }

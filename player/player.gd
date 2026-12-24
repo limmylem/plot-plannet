@@ -4,6 +4,11 @@ extends CharacterBody3D
 ## PlayerTools does the digging and gathering.
 
 const DATA_PATH: String = "res://data/player.json"
+## Players have a physics layer of their own, so that what runs isn't stopped by
+## someone who stands on it.
+const LAYER: int = 16
+
+static var _seated_eye: float = 0.0
 
 var world: GameWorld
 ## False until the world has loaded, and for players nobody is controlling.
@@ -14,6 +19,12 @@ var auto_jump: bool = false
 ## Only in build mode, on land where the player may build.
 var is_flying: bool = false
 var _down_seconds: float = 0.0
+## The seat this player sits in, or 0. Set by the host.
+var seat: int = 0
+## How the player steers what they sit in: x is right, y is back.
+var steering: Vector2 = Vector2.ZERO
+var is_braking: bool = false
+var _seat_yaw: float = 0.0
 
 var tools: PlayerTools = PlayerTools.new()
 ## Looking up is above 0.
@@ -46,6 +57,9 @@ func _ready() -> void:
 	_capsule.radius = _data["radius_m"]
 	_collider.shape = _capsule
 	_set_height(_stand_height)
+	collision_layer = LAYER
+	# After everything that moves, so that a seat never runs ahead of who's in it.
+	process_priority = 10
 	tools.player = self
 	_camera.add_child(tools)
 
@@ -61,7 +75,56 @@ func _unhandled_input(event: InputEvent) -> void:
 		_camera.rotation.x = clampf(_camera.rotation.x - turn.y, -PI * 0.49, PI * 0.49)
 
 
+## Where someone's feet are if they sit in a seat at this place.
+static func feet_in(place: Transform3D) -> Vector3:
+	if _seated_eye == 0.0:
+		var data: Dictionary = DataFile.load_dict(DATA_PATH)
+		_seated_eye = float(data["crouch_height_m"]) - float(data["eye_below_top_m"])
+	return place * Vector3(0.0, float(Parts.moving()["seat_eye_m"]), 0.0) + Vector3.DOWN * _seated_eye
+
+
+## Sits down in this seat, or with 0 gets up and stands at this place.
+func set_seat(id: int, stand_at: Vector3) -> void:
+	seat = id
+	velocity = Vector3.ZERO
+	steering = Vector2.ZERO
+	is_flying = false
+	_collider.disabled = id > 0
+	_set_height(_crouch_height if id > 0 else _stand_height)
+	if id == 0:
+		position = stand_at
+		return
+	if world.build_tools.is_on:
+		world.build_tools.set_on(false)
+	_seat_yaw = world.builds.loose.place_of(id).basis.get_euler().y
+	rotation.y = _seat_yaw
+	_camera.rotation.x = 0.0
+	_follow_seat()
+
+
+# The view turns along with the seat, but stays level.
+func _follow_seat() -> void:
+	var place: Transform3D = world.builds.loose.place_of(seat)
+	if place == Transform3D.IDENTITY:
+		return
+	position = feet_in(place)
+	var yaw: float = place.basis.get_euler().y
+	rotation.y += angle_difference(_seat_yaw, yaw)
+	_seat_yaw = yaw
+
+
+func _process(_delta: float) -> void:
+	if seat > 0:
+		_follow_seat()
+
+
 func _physics_process(delta: float) -> void:
+	if is_active and seat > 0:
+		steering = _raw_input()
+		is_braking = _pressed("jump") or auto_jump
+		if world.host != null:
+			world.host.rigs.drive(GameWorld.LOCAL_PLAYER, -steering.y, steering.x, is_braking)
+		return
 	# Waiting for the ground to load is what stops players falling through it.
 	if not is_active or not world.is_ground_ready(position):
 		return
@@ -143,10 +206,17 @@ func _swim(delta: float) -> void:
 
 
 func _move_input() -> Vector3:
-	var input: Vector2 = auto_move
-	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		input += Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var input: Vector2 = _raw_input()
 	return Vector3(input.x, 0.0, input.y).limit_length()
+
+
+# Left to right and front to back, each from -1 to 1.
+func _raw_input() -> Vector2:
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return auto_move
+	return auto_move + Vector2(
+		Input.get_axis("move_left", "move_right"), Input.get_axis("move_forward", "move_back")
+	)
 
 
 func _pressed(action: String) -> bool:

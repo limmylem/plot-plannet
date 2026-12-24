@@ -10,6 +10,9 @@ const SNAP_DISTANCE_M: float = 6.0
 var player_name: String = ""
 var color_index: int = 0
 var is_crouched: bool = false
+## The seat they sit in, or 0.
+var seat: int = 0
+var world: GameWorld
 
 var _look: Dictionary
 var _to: Vector3
@@ -23,6 +26,8 @@ var _light: OmniLight3D = OmniLight3D.new()
 
 
 func _ready() -> void:
+	# After everything that moves, so that they stay exactly in their seat.
+	process_priority = 10
 	_look = DataFile.load_dict(DATA_PATH)
 	var shirts: Array = _look["shirt_colors"]
 	var parts: Array = _look["body"].duplicate(true)
@@ -54,7 +59,14 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	var share: float = 1.0 - exp(-15.0 * delta)
-	position = position.lerp(_to, share)
+	var place: Transform3D = Transform3D.IDENTITY
+	if seat > 0:
+		place = world.builds.loose.place_of(seat)
+	if place != Transform3D.IDENTITY:
+		position = Player.feet_in(place)
+		_to = position
+	else:
+		position = position.lerp(_to, share)
 	rotation.y = lerp_angle(rotation.y, _to_yaw, share)
 	_head.rotation.x = lerp_angle(_head.rotation.x, _pitch, share)
 	scale.y = lerpf(scale.y, float(_look["crouch_scale"]) if is_crouched else 1.0, share)

@@ -20,7 +20,16 @@
     {"id": "lamp", "makes": 1, "seconds": 4, "needs": {"glass": 2, "copper": 1, "iron": 1}},
     {"id": "furnace", "makes": 1, "seconds": 10, "needs": {"stone": 80}},
     {"id": "hand_crank", "makes": 1, "seconds": 8, "needs": {"wood": 10, "iron": 8, "copper": 6}},
-    {"id": "machine_workshop", "makes": 1, "seconds": 15, "needs": {"iron": 80, "copper": 40}}
+    {"id": "machine_workshop", "makes": 1, "seconds": 15, "needs": {"iron": 80, "copper": 40}},
+    {"id": "slider", "makes": 1, "seconds": 3, "needs": {"iron": 4}},
+    {"id": "ball_joint", "makes": 1, "seconds": 2, "needs": {"iron": 3}},
+    {"id": "spring", "makes": 1, "seconds": 2, "needs": {"iron": 4}},
+    {"id": "rope", "makes": 1, "seconds": 2, "needs": {"fibre": 6}},
+    {"id": "vehicle_stand", "makes": 1, "seconds": 5, "needs": {"wood": 20, "iron": 4}},
+    {"id": "lever", "makes": 1, "seconds": 2, "needs": {"wood": 2, "iron": 2}},
+    {"id": "button", "makes": 1, "seconds": 2, "needs": {"iron": 1, "copper": 1}},
+    {"id": "seat", "makes": 1, "seconds": 4, "needs": {"wood": 8, "fibre": 6}},
+    {"id": "steering_wheel", "makes": 1, "seconds": 4, "needs": {"wood": 2, "iron": 4}}
   ],
   "furnace": [
     {"id": "steel", "makes": 4, "seconds": 8, "needs": {"iron": 4, "coal": 1}},
@@ -39,7 +48,9 @@
     {"id": "arc_furnace", "makes": 1, "seconds": 20, "needs": {"steel": 40, "brick": 40, "copper": 20}},
     {"id": "electronics_lab", "makes": 1, "seconds": 20, "needs": {"steel": 40, "glass": 60}},
     {"id": "pump", "makes": 1, "seconds": 15, "needs": {"steel": 20, "small_motor": 1}},
-    {"id": "refinery", "makes": 1, "seconds": 20, "needs": {"steel": 40, "copper": 20, "small_motor": 1}}
+    {"id": "refinery", "makes": 1, "seconds": 20, "needs": {"steel": 40, "copper": 20, "small_motor": 1}},
+    {"id": "piston", "makes": 1, "seconds": 8, "needs": {"iron": 10, "small_motor": 1}},
+    {"id": "conveyor", "makes": 1, "seconds": 8, "needs": {"iron": 6, "rubber": 4, "small_motor": 1}}
   ],
   "arc_furnace": [
     {"id": "silicon", "makes": 1, "seconds": 3, "needs": {"sand": 2, "coal": 1}}
@@ -53,6 +64,9 @@
     {"id": "screen", "makes": 1, "seconds": 8, "needs": {"glass": 4, "circuit_board": 1}},
     {"id": "antenna", "makes": 1, "seconds": 5, "needs": {"copper": 3, "circuit_board": 1}},
     {"id": "battery", "makes": 1, "seconds": 10, "needs": {"lithium": 3, "copper": 2, "plastic": 2}},
-    {"id": "solar_panel", "makes": 1, "seconds": 12, "needs": {"glass": 6, "silicon": 4, "copper": 2}}
+    {"id": "solar_panel", "makes": 1, "seconds": 12, "needs": {"glass": 6, "silicon": 4, "copper": 2}},
+    {"id": "keypad", "makes": 1, "seconds": 5, "needs": {"iron": 2, "circuit_board": 1}},
+    {"id": "sensor", "makes": 1, "seconds": 5, "needs": {"glass": 1, "circuit_board": 1}},
+    {"id": "logic_part", "makes": 2, "seconds": 4, "needs": {"circuit_board": 1, "copper": 2}}
   ]
 }

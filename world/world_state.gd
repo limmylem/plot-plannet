@@ -9,7 +9,7 @@ signal tree_chopped(tree: Vector3i, hits: float)
 signal drop_changed(number: int)
 
 ## Raise this when the saved layout changes, and add a step to _upgrade.
-const FORMAT: int = 5
+const FORMAT: int = 6
 const SETTINGS_PATH: String = "res://data/saving.json"
 const GATHERING_PATH: String = "res://data/gathering.json"
 const TIME_PATH: String = "res://data/time.json"
@@ -142,6 +142,10 @@ func snapshot_for(player_id: String, chunk_m: int) -> Dictionary[String, Diction
 		parts[part]["players"] = {GameWorld.LOCAL_PLAYER: parts[part]["players"][player_id]}
 	parts[PLAYERS_PART]["my_id"] = player_id
 	parts[PLAYERS_PART]["names"] = known_names()
+	for part: String in parts:
+		if part.begins_with(REGION_PREFIX) and not parts[part]["builds"].is_empty():
+			for device: Dictionary in parts[part]["builds"]["devices"].values():
+				Device.hide_secrets(device)
 	return parts
 
 
@@ -262,6 +266,10 @@ static func _upgrade(part: Dictionary, part_name: String) -> bool:
 		# Format 5 added machines and power cables.
 		part["builds"]["devices"] = {}
 		part["builds"]["cables"] = {}
+	if format <= 5 and part_name.begins_with(REGION_PREFIX) and not part["builds"].is_empty():
+		# Format 6 added settings and signals.
+		for id: int in part["builds"]["devices"]:
+			part["builds"]["devices"][id].merge({"settings": {}, "value": 0.0, "kept": {}})
 	part["format"] = FORMAT
 	return true
 

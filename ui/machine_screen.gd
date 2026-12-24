@@ -7,6 +7,8 @@ const REFRESH_SECONDS: float = 0.1
 ## Materials move this many at a time. Shift moves all of them.
 const BUNCH: int = 20
 const MANY: int = 5
+## Kinds that E uses right away, so that their window needs Shift.
+const QUICK: Array[String] = ["door", "lamp", "crank", "lever", "button", "joint", "seat"]
 
 var _id: int = 0
 var _title: Label
@@ -19,6 +21,10 @@ var _inside: VBoxContainer
 var _inside_title: Label
 var _jobs: VBoxContainer
 var _note: Label
+var _settings: VBoxContainer
+var _shown_settings: Array = []
+## Seconds until settings from elsewhere are shown again, after one was changed.
+var _settling: float = 0.0
 var _since_refresh: float = 0.0
 var _closed_at: int = -100
 ## What the lists show now, so that they're only made again when that changes.
@@ -47,6 +53,9 @@ func setup(world: GameWorld) -> void:
 	right.add_child(_progress)
 	_jobs = VBoxContainer.new()
 	right.add_child(_jobs)
+	_settings = VBoxContainer.new()
+	_settings.add_theme_constant_override("separation", 8)
+	right.add_child(_settings)
 	_inside_title = _add_label(right, "", 22)
 	_inside = _add_list(right)
 	_share = CheckBox.new()
@@ -72,10 +81,10 @@ func use(id: int, wants_window: bool = false) -> void:
 		return
 	if not wants_window:
 		match device.kind():
-			"door", "lamp":
+			"door", "lamp", "lever", "button", "joint", "seat":
 				_world.answer(_world.ask("switch", [id]))
 				return
-			"crank", "fire":
+			"crank", "fire", "steering":
 				return
 	_id = id
 	set_open(true)
@@ -87,11 +96,14 @@ func set_open(is_open: bool) -> void:
 	_shown_left = []
 	_shown_inside = []
 	_shown_jobs = []
+	_shown_settings = []
+	_settling = 0.0
 	super(is_open)
 
 
 func _process(delta: float) -> void:
 	_since_refresh += delta
+	_settling -= delta
 	if visible and _since_refresh >= REFRESH_SECONDS:
 		_since_refresh = 0.0
 		refresh()
@@ -107,12 +119,14 @@ func refresh() -> void:
 	_title.text = Items.name_of(device.item)
 	_status.text = _describe(device)
 	_share.text = (
-		"Everyone may use this door" if device.kind() == "door" else "My helpers may use this"
+		"Everyone may use this" if device.kind() in ["door", "lever", "button"] else "My helpers may use this"
 	)
+	_share.visible = device.kind() not in ["keypad", "logic", "sensor"]
 	_share.set_pressed_no_signal(device.is_shared)
 	var chunk: Vector2i = _world.gen.chunk_at(_world.state.builds.part_now(_id).get("pos", Vector3.ZERO))
 	_share.disabled = _world.state.land.level_of(_world.state.my_id, chunk) < Land.Level.BUILDER
 	_show_jobs(device)
+	_show_settings(device)
 	_show_inside(device)
 	_show_left(device)
 
@@ -132,6 +146,91 @@ func _describe(device: Device) -> String:
 			roundi(net[3]),
 		])
 	return "\n".join(lines)
+
+
+# Everything that can be set, what's led into it, and for a keypad the code.
+func _show_settings(device: Device) -> void:
+	var into: Dictionary[String, String] = {}
+	for number: int in _world.state.builds.cables_at(_id):
+		var cable: Dictionary = _world.state.builds.cables[number]
+		if cable.has("port") and cable["b"] == _id and _world.state.builds.devices.has(cable["a"]):
+			into[cable["port"]] = Items.name_of(_world.state.builds.devices[cable["a"]].item)
+	var now: Array = [device.item, device.settings.duplicate(), into, _share.disabled]
+	if now == _shown_settings or _settling > 0.0:
+		return
+	_shown_settings = now
+	_clear(_settings)
+	if device.kind() == "keypad":
+		_add_code_row("Type the code", func(text: String) -> void:
+			var reason: String = _world.ask("enter_code", [_id, text])
+			_world.answer(reason)
+			if reason.is_empty():
+				set_open(false)
+		).grab_focus()
+		if not _share.disabled:
+			_add_code_row("Set a new code", func(text: String) -> void:
+				_ask("set_up", [_id, "code", text])
+				_shown_settings = []
+			)
+	for about: Dictionary in device.info().get("settings", []):
+		_add_setting(device, about)
+	for port: String in device.inputs():
+		_add_label(_settings, "%s: %s" % [
+			device.inputs()[port].capitalize() if port.length() > 1 else port.to_upper(),
+			into.get(port, "no signal wire"),
+		], 18)
+
+
+func _add_code_row(text: String, on_enter: Callable) -> LineEdit:
+	var row: HBoxContainer = _add_setting_row(text)
+	var entry: LineEdit = LineEdit.new()
+	entry.max_length = 12
+	entry.custom_minimum_size = Vector2(220, 44)
+	entry.text_submitted.connect(on_enter)
+	row.add_child(entry)
+	_add_button(row, "OK", true, func() -> void: on_enter.call(entry.text))
+	return entry
+
+
+func _add_setting(device: Device, about: Dictionary) -> void:
+	var row: HBoxContainer = _add_setting_row(about["name"])
+	var key: String = about["key"]
+	if about.has("choices"):
+		var choice: OptionButton = OptionButton.new()
+		choice.focus_mode = Control.FOCUS_NONE
+		choice.custom_minimum_size = Vector2(260, 44)
+		for id: String in about["choices"]:
+			choice.add_item(about["choices"][id])
+			if id == device.setting(key):
+				choice.select(choice.item_count - 1)
+		choice.disabled = _share.disabled
+		choice.item_selected.connect(func(index: int) -> void: _set_up(key, about["choices"].keys()[index]))
+		row.add_child(choice)
+		return
+	var number: SpinBox = SpinBox.new()
+	number.min_value = about["lowest"]
+	number.max_value = about["highest"]
+	number.step = about["step"]
+	number.value = device.setting(key)
+	number.suffix = about["unit"]
+	number.editable = not _share.disabled
+	number.custom_minimum_size = Vector2(260, 44)
+	number.value_changed.connect(func(value: float) -> void: _set_up(key, str(value)))
+	row.add_child(number)
+
+
+func _add_setting_row(text: String) -> HBoxContainer:
+	var row: HBoxContainer = HBoxContainer.new()
+	_settings.add_child(row)
+	_add_label(row, text, 20).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return row
+
+
+func _set_up(key: String, text: String) -> void:
+	# The control shows it already. Making it again now would take it out of the
+	# player's hand.
+	_settling = 1.0
+	_world.answer(_world.ask("set_up", [_id, key, text]))
 
 
 func _show_jobs(device: Device) -> void:

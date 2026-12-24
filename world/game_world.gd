@@ -181,6 +181,8 @@ func _process(delta: float) -> void:
 	sky.clock.set_total(state.minutes)
 	if host != null and is_loaded:
 		host.machines.pass_time(delta)
+		host.logic.pass_time(delta)
+		host.belts.pass_time(delta)
 	oil_spots.update_around(player.position)
 	if ores.show_around(player.position):
 		_ground_material.set_shader_parameter("ore_count", ores.count)
@@ -259,6 +261,10 @@ func is_saving() -> bool:
 func save_before_leaving() -> bool:
 	if App.world_folder.is_empty() or not is_loaded:
 		return true
+	if host != null:
+		# Or they'd start inside of what they sat in.
+		for rider: String in host.rigs.riders.keys():
+			host.rigs.leave(rider)
 	save()
 	_wait_for_save()
 	if _save_worked or Time.get_ticks_msec() - _failed_leave_ms < LEAVE_ANYWAY_SECONDS * 1000.0:
@@ -280,11 +286,13 @@ func _free_stuck_players() -> void:
 	var now: float = Time.get_ticks_msec() / 1000.0
 	var goal: Vector3 = host.way_out_when_stuck(LOCAL_PLAYER, now)
 	if goal != Vector3.INF:
+		host.rigs.leave(LOCAL_PLAYER)
 		player.position = goal
 	for number: int in Net.peers:
 		if Net.peers[number].is_joined:
 			goal = host.way_out_when_stuck(Net.peers[number].player_id, now)
 			if goal != Vector3.INF:
+				host.rigs.leave(Net.peers[number].player_id)
 				Net.put(number, goal)
 
 

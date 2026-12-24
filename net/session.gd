@@ -11,6 +11,8 @@ signal event_received(event: String, args: Array)
 ## The host said no to a request from this player.
 signal refused(reason: String)
 signal positions_received(players: Array)
+## Where running builds are: the host's time, places, and how wheels are turned.
+signal rigs_received(time: float, places: Dictionary, wheels: Dictionary)
 signal corrected(position: Vector3)
 signal player_joined(peer: int)
 signal player_left(peer: int)
@@ -26,6 +28,7 @@ const CHUNK_BYTES: int = 32768
 const CHUNKS_IN_FLIGHT: int = 16
 const LARGEST_WORLD: int = 1 << 30
 const WORLD_CHANNEL: int = 2
+const RIGS_CHANNEL: int = 3
 
 
 ## What the host knows about one connected player.
@@ -172,7 +175,26 @@ func send_positions(players: Array) -> void:
 			_positions.rpc_id(peer, players)
 
 
+func send_rigs(places: Dictionary, wheels: Dictionary) -> void:
+	for peer: int in peers:
+		if _can_reach(peer):
+			_rigs.rpc_id(peer, _now(), places, wheels)
+
+
+## Keeps the host's idea of where a seated player is up to date.
+func seat_at(player_id: String, at: Vector3) -> void:
+	for peer: Peer in peers.values():
+		if peer.is_joined and peer.player_id == player_id:
+			peer.move_check.position = at
+			peer.is_crouched = true
+
+
 # --- What a joined player sends ---
+
+
+## How a seated player steers. Values from -1 to 1.
+func send_drive(throttle: float, steer: float, is_braking: bool) -> void:
+	_drive.rpc_id(HOST_PEER, throttle, steer, is_braking)
 
 
 func ask(action: String, args: Array) -> void:
@@ -318,6 +340,19 @@ func _positions(players: Array) -> void:
 		positions_received.emit(players)
 
 
+@rpc("authority", "call_remote", "unreliable_ordered", RIGS_CHANNEL)
+func _rigs(time: float, places: Dictionary, wheels: Dictionary) -> void:
+	if _is_listening:
+		rigs_received.emit(time, places, wheels)
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _drive(throttle: float, steer: float, is_braking: bool) -> void:
+	var number: int = multiplayer.get_remote_sender_id()
+	if is_hosting() and peers.has(number) and peers[number].is_joined:
+		world.host.rigs.drive(peers[number].player_id, throttle, steer, is_braking)
+
+
 @rpc("any_peer", "call_remote", "reliable")
 func _ask(action: String, args: Array) -> void:
 	var number: int = multiplayer.get_remote_sender_id()
@@ -340,6 +375,11 @@ func _move(at: Vector3, yaw: float, pitch: float, is_crouched: bool, correction:
 		return
 	var peer: Peer = peers[number]
 	if correction != peer.correction or not is_finite(yaw) or not is_finite(pitch):
+		return
+	if world.host.rigs.seat_of(peer.player_id) > 0:
+		# The seat decides where they are.
+		peer.yaw = fposmod(yaw, TAU)
+		peer.pitch = clampf(pitch, -PI / 2.0, PI / 2.0)
 		return
 	if (
 		world.is_inside_ground(at)
@@ -364,7 +404,8 @@ func put(number: int, at: Vector3) -> void:
 	peer.move_check.position = at
 	world.state.player(peer.player_id).position = at
 	peer.correction += 1
-	_correct.rpc_id(number, at, peer.correction)
+	if _can_reach(number):
+		_correct.rpc_id(number, at, peer.correction)
 
 
 @rpc("authority", "call_remote", "reliable")
