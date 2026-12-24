@@ -608,3 +608,32 @@ func test_flying_only_on_a_plot_where_you_may_build() -> void:
 	assert_true(world.player.is_flying)
 	tools.set_on(false)
 	assert_false(world.player.is_flying)
+
+
+# The game asked about the last thing looked at after it was gone. That only
+# printed an error in the editor, but it closed the exported game.
+func test_a_fallen_part_can_vanish_while_it_is_looked_at() -> void:
+	var fallen: Dictionary = _part(Vector3.ONE, Vector3(0, 1, 0))
+	fallen["id"] = 999
+	fallen["cost"] = 1
+	built.set_loose(77, {"parts": [fallen], "move": Transform3D.IDENTITY})
+	world.player.position = spot + Vector3(0, 0.3, 4)
+	await wait_physics_frames(3)
+	tools.set_on(true)
+	world.player.look_toward(world.builds.loose.body_of(77).position)
+	await wait_physics_frames(2)
+	tools.aim()
+	assert_eq(tools.aimed_part().get("id"), 999)
+	built.set_loose(77, {})
+	assert_eq(tools.aimed_part(), {}, "gone while looking at it")
+
+	built.set_loose(77, {"parts": [fallen], "move": Transform3D.IDENTITY})
+	await wait_physics_frames(2)
+	world.player.look_toward(world.builds.loose.body_of(77).position)
+	await wait_physics_frames(2)
+	tools.aim()
+	assert_false(tools.aimed_part().is_empty())
+	tools.set_on(false)
+	tools.set_on(true)
+	assert_eq(tools.aimed_part(), {}, "build mode starts by looking again")
+	assert_eq(tools.plan, [])

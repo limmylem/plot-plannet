@@ -31,5 +31,7 @@ Work on one milestone only, the one the person names.
 - Export: `tools/export_windows.sh` (or `.bat`) and `tools/export_macos.sh`. Then prove each build
   works by running it with `-- --smoke-test`, which opens every screen and exits with 0.
 - Every variable, parameter and return value needs a type. Untyped code won't compile.
+- A script error only prints a message in the editor, but can close the exported game. Never keep a ray
+  hit or a node between frames without checking that it still exists.
 - Data files in `data/` are JSON with a `format` number. Read them with `DataFile.load_dict`.
 - Tests go in `tests/<system>/test_<name>.gd`.

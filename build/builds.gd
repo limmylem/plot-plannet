@@ -69,6 +69,9 @@ func _process(_delta: float) -> void:
 func part_from_hit(hit: Dictionary) -> Dictionary:
 	if hit.is_empty():
 		return {}
+	# What was hit can be gone by now. Parts that stand have no object: id 0.
+	if hit["collider_id"] != 0 and not is_instance_id_valid(hit["collider_id"]):
+		return {}
 	if hit["collider"] is LooseBuild:
 		return (hit["collider"] as LooseBuild).part_at(hit["shape"])
 	return state.parts.get(_ids.get(hit["rid"], 0), {})

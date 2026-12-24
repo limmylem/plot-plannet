@@ -97,6 +97,10 @@ func setup(world: GameWorld) -> void:
 
 func set_on(turn_on: bool) -> void:
 	is_on = turn_on
+	# What was looked at the last time is old news.
+	_aim = {}
+	plan = []
+	plan_gone = []
 	tool = Tool.PLACE
 	_forget_selection()
 	_mirror = {}

@@ -247,7 +247,13 @@ Milestone 6, below.
   building window in build mode, and density of each material (`data/materials.json`).
 - Ctrl doesn't crouch in build mode, because it's also used to copy and undo.
 
-## Milestone 6: Crafting and power — built, needs the owner's check
+## Milestone 6: Crafting and power — done
+
+### 0.6.1: a crash fixed
+
+The game closed when build mode asked about a fallen part that was already gone, for example after
+opening build mode again. Versions 0.5.0 and 0.6.0 both did this. The same crash was brought about
+on purpose in exported Linux builds of both, and 0.6.1 survives it. A test covers it.
 
 | Done when | Status |
 | --- | --- |
