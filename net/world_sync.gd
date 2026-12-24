@@ -32,6 +32,8 @@ func setup(world: GameWorld) -> void:
 		state.builds.loose_changed.connect(_on_loose_changed)
 		state.builds.device_changed.connect(func(id: int) -> void: _changed_devices[id] = true)
 		state.builds.cable_changed.connect(_on_cable_changed)
+		state.creative_changed.connect(func() -> void:
+			Net.tell_all("creative", [state.is_creative, state.has_free_power]))
 		world.dug.connect(_on_dug)
 		world.chat_said.connect(_on_chat_said)
 		Net.player_joined.connect(_on_player_joined)
@@ -237,6 +239,11 @@ func tell_seat(player_id: String, seat: int, at: Vector3) -> void:
 	Net.tell_all("seat", [peer, seat, at])
 
 
+func tell_time() -> void:
+	_since_clock = 0.0
+	Net.tell_all("clock", [_world.state.minutes])
+
+
 func _peer_of(player_id: String) -> int:
 	for peer: int in Net.peers:
 		if Net.peers[peer].player_id == player_id:
@@ -322,6 +329,8 @@ func _apply(event: String, args: Array) -> void:
 			state.market.load_data(args[0])
 		"names":
 			state.names.assign(args[0])
+		"creative":
+			state.set_creative(args[0], args[1])
 		"clock":
 			state.minutes = args[0]
 		"player":

@@ -190,7 +190,12 @@ func _fly(delta: float) -> void:
 	# Ctrl is also used to copy and undo, so only holding it goes down.
 	_down_seconds = _down_seconds + delta if _pressed("crouch") else 0.0
 	way.y = float(_pressed("jump")) - float(_down_seconds > 0.3)
-	velocity = velocity.move_toward(way.limit_length() * float(_data["fly_speed"]), _data["acceleration"] * delta)
+	var speed: float = _data["fly_speed"]
+	var grip: float = _data["acceleration"]
+	if world.state.is_creative and _pressed("sprint"):
+		speed *= float(_data["creative_speed_up"])
+		grip *= float(_data["creative_speed_up"])
+	velocity = velocity.move_toward(way.limit_length() * speed, grip * delta)
 
 
 func _swim(delta: float) -> void:
@@ -228,7 +233,7 @@ func is_crouched() -> bool:
 
 
 func _update_crouch() -> void:
-	if _pressed("crouch") and not is_swimming() and not world.build_tools.is_on:
+	if _pressed("crouch") and not is_flying and not is_swimming() and not world.build_tools.is_on:
 		_set_height(_crouch_height)
 	elif is_crouched():
 		var room: Vector3 = Vector3.UP * (_stand_height - _crouch_height)

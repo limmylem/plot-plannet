@@ -28,7 +28,7 @@ class Link:
 	## Turned this far, in radians. Only for joints that turn.
 	func angle() -> float:
 		var turned: Vector3 = offset().basis.x
-		return atan2(turned.y, turned.x)
+		return -atan2(turned.y, turned.x)
 
 
 class Wheel:
@@ -271,12 +271,13 @@ func _check_ground(rig: Rig) -> void:
 			and _world.builds.is_solid_near(body.position)
 		)
 	if is_ready == rig.is_ready:
-		if is_ready and rig.is_vehicle:
+		if is_ready:
 			_forget_stand(rig)
-			_keep_out_of_ground(rig)
+			if rig.is_vehicle:
+				_keep_out_of_ground(rig)
 		return
 	rig.is_ready = is_ready
-	if is_ready and rig.is_vehicle:
+	if is_ready:
 		_forget_stand(rig)
 	for i: int in rig.bodies.size():
 		if not is_ready:
@@ -287,7 +288,8 @@ func _check_ground(rig: Rig) -> void:
 			rig.bodies[i].sleeping = false
 
 
-# A vehicle falls through its own stand, down onto its wheels.
+# A vehicle falls through its own stand, down onto its wheels. And nothing gets
+# stuck on the joint it hangs from.
 func _forget_stand(rig: Rig) -> void:
 	var stand: Array[RID] = _world.builds.bodies_of(rig.root)
 	if stand == rig.stand:
@@ -328,7 +330,7 @@ func _run_motor(link: Link, device: Device) -> void:
 	var speed: float = 0.0
 	if device.setting("mode") == "angle":
 		link.goal = deg_to_rad(float(device.setting("angle"))) * clampf(amount, -1.0, 1.0)
-		var missing: float = link.goal - link.angle()
+		var missing: float = angle_difference(link.angle(), link.goal)
 		speed = clampf(missing * float(_data["joint_stiffness"]), -1.0, 1.0) * absf(float(device.setting("speed"))) * TAU / 60.0
 		if absf(missing) < 0.01:
 			speed = 0.0

@@ -1,121 +1,5 @@
-extends GutTest
-## Karts, lifts, doors and everything else that moves, in a real world and through
-## the real Host.
-
-const ME: String = GameWorld.LOCAL_PLAYER
-const ANA: String = "p_ana"
-
-var world: GameWorld
-var built: BuildState
-var bag: Inventory
-var spot: Vector3
-var home: Vector2i
-
-
-func before_all() -> void:
-	App.world_state = WorldState.new(App.SMOKE_SEED)
-	App.world_folder = ""
-	world = load(App.GAME_WORLD).instantiate()
-	add_child(world)
-	await wait_until(func() -> bool: return world.is_loaded, 90.0)
-	built = world.state.builds
-	bag = world.state.player(ME).inventory
-	var start: Vector3 = world.gen.find_start()
-	var away: Vector3 = (start - world.gen.posts[0].origin) * Vector3(1, 0, 1)
-	spot = start + away.normalized() * 6.0
-	spot.y = world.gen.height_at(spot.x, spot.z) + 0.2
-	home = world.gen.chunk_at(spot)
-
-
-func after_all() -> void:
-	world.close()
-	await wait_process_frames(2)
-	world.queue_free()
-	await wait_process_frames(2)
-
-
-func before_each() -> void:
-	spot.y = world.gen.height_at(spot.x, spot.z) + 0.2
-	world.host.rigs.leave(ME)
-	for number: int in built.cables.keys():
-		built.set_cable(number, {})
-	for number: int in built.loose.keys():
-		built.set_loose(number, {})
-	built.change(built.parts.keys(), [])
-	for id: int in built.devices.keys():
-		built.set_device(id, null)
-	world.host.building._undo.clear()
-	world.host.building._redo.clear()
-	world.state.land.chunks.clear()
-	world.state.drops.clear()
-	bag.max_units = 1000000
-	var slots: Array[Dictionary] = []
-	for i: int in 60:
-		slots.append({})
-	bag.slots = slots
-	bag.load_data({"materials": {"wood": 5000, "stone": 5000, "iron": 500}, "slots": []})
-	world.build_tools.set_on(false)
-	world.player.auto_move = Vector2.ZERO
-	_stand(Vector3(0, 0.3, 4))
-
-
-func _stand(at: Vector3) -> void:
-	world.player.position = spot + at
-	world.player.velocity = Vector3.ZERO
-
-
-func _ask(who: String, action: String, args: Array = []) -> String:
-	world.host._budgets.clear()
-	world.host._ready_at.clear()
-	return world.host.handle(who, action, args)
-
-
-func _block(size: Vector3, at: Vector3, on: int = 0) -> Dictionary:
-	var part: Dictionary = {
-		"shape": "block", "mat": "wood", "size": size, "pos": spot + at, "rot": Quaternion.IDENTITY,
-		"color": 0xA8794B, "finish": "matte",
-	}
-	if on != 0:
-		part["on"] = on
-	return part
-
-
-# Builds one of the examples the way a player would. Returns its ids in order.
-func _example(id: String) -> Array[int]:
-	var parts: Array[Dictionary] = ExampleBuilds.parts_of(id)
-	for part: Dictionary in parts:
-		part["pos"] += spot
-		if Parts.is_device(part):
-			bag.add(part["mat"], 1)
-	bag.add("copper_wire", 50)
-	var before: int = built.new_id()
-	assert_eq(_ask(ME, "build", [[], parts]), "", id)
-	var ids: Array[int] = []
-	for i: int in parts.size():
-		ids.append(before + 1 + i)
-	for wire: Array in ExampleBuilds.wires_of(id):
-		if wire[2] == "":
-			assert_eq(_ask(ME, "cable", [ids[wire[0]], ids[wire[1]]]), "")
-		else:
-			assert_eq(_ask(ME, "wire", [ids[wire[0]], ids[wire[1]], wire[2]]), "")
-	for setting: Array in ExampleBuilds.settings_of(id):
-		assert_eq(_ask(ME, "set_up", [ids[setting[0]], setting[1], setting[2]]), "")
-	for part_id: int in ids:
-		if built.devices.has(part_id) and built.devices[part_id].kind() == "battery":
-			built.devices[part_id].charge = built.devices[part_id].info()["joules"]
-	return ids
-
-
-# Lets a joint move, from close enough.
-func _set_free(id: int) -> void:
-	var was: Vector3 = world.player.position
-	world.player.position = built.part_now(id)["pos"] + Vector3(1.5, 0, 1.5)
-	assert_eq(_ask(ME, "switch", [id]), "")
-	world.player.position = was
-
-
-func _place(id: int) -> Vector3:
-	return built.part_now(id)["pos"]
+extends "res://tests/in_world.gd"
+## Karts, lifts, doors and everything else that moves.
 
 
 func test_a_kart_drives() -> void:
@@ -202,3 +86,164 @@ func test_a_secret_door_opens_for_the_code() -> void:
 	built.devices[ids[10]].wound = 0.0
 	await wait_physics_frames(120)
 	assert_almost_eq(_place(ids[3]).x, shut.x, 0.05)
+
+
+func test_each_joint_moves_only_its_own_way() -> void:
+	# On top of a high post, so that nothing touches the ground.
+	var parts: Array = [_block(Vector3(8, 1, 1), Vector3(0, 0, 0)), _block(Vector3(8, 0.5, 1), Vector3(0, 3.25, 0))]
+	parts.append(_block(Vector3(0.5, 2.6, 1), Vector3(-3.75, 1.75, 0)))
+	var hanging: Dictionary[String, float] = {
+		"ball_joint": -2.5, "rope": -1.0, "spring": 0.5, "wheel_axle": 2.0, "small_motor": 3.3,
+	}
+	var joints: Dictionary[String, int] = {}
+	for item: String in hanging:
+		var height: float = Device.info_of(item)["size"][1]
+		parts.append(_machine(item, Vector3(hanging[item], 3.0 - height / 2.0, 0), Vector3.DOWN))
+		joints[item] = parts.size() - 1
+		parts.append(_block(Vector3(0.5, 0.4, 0.5), Vector3(hanging[item], 2.8 - height, 0), -parts.size()))
+	var ids: Array[int] = _build(parts)
+	var starts: Dictionary[String, Vector3] = {}
+	for item: String in joints:
+		if item == "small_motor":
+			_device(ids[joints[item]]).power = 1.0
+		_set_free(ids[joints[item]])
+		starts[item] = _place(ids[joints[item] + 1])
+	world.state.set_creative(true, true)
+	await wait_physics_frames(30)
+	for item: String in joints:
+		var body: LooseBuild = world.builds.loose.body_of(built.loose_with(ids[joints[item] + 1]))
+		if item != "small_motor":
+			body.apply_impulse(Vector3(0, 0, 60))
+			body.apply_torque_impulse(Vector3(0, 5, 0))
+	await wait_physics_frames(20)
+	var moved: Dictionary[String, Vector3] = {}
+	for item: String in joints:
+		moved[item] = _place(ids[joints[item] + 1]) - starts[item]
+		gut.p("%s moved %s, turned %s" % [item, moved[item], Basis(built.part_now(ids[joints[item] + 1])["rot"]).get_euler()])
+	assert_gt(moved["rope"].z, 0.15, "a rope swings")
+	assert_gt(moved["ball_joint"].z, 0.03)
+	assert_lt(absf(moved["spring"].z), 0.02, "a spring only goes up and down")
+	assert_lt(moved["wheel_axle"].length(), 0.02, "an axle only turns")
+	assert_lt(moved["small_motor"].length(), 0.02)
+	assert_lt(absf(moved["spring"].y), 0.1, "a spring holds what's on it")
+	var turned: Vector3 = Basis(built.part_now(ids[joints["wheel_axle"] + 1])["rot"]).x
+	assert_gt(absf(turned.z), 0.05, "the axle did turn")
+	var motor: Rigs.Link = world.builds.rigs.link_of(ids[joints["small_motor"]])
+	_choose(ids[joints["small_motor"]], "speed", "60")
+	await wait_physics_frames(2)
+	motor = world.builds.rigs.link_of(ids[joints["small_motor"]])
+	assert_almost_eq(motor.angle(), 0.0, 0.05, "without a signal a motor stands still")
+	var lever: int = _build([_machine("lever", Vector3(3, 0.7, 0))])[0]
+	_wire(lever, ids[joints["small_motor"]], "run")
+	_ask_near(lever, "switch", [lever])
+	await wait_physics_frames(60)
+	assert_almost_eq(motor.to.angular_velocity.length(), TAU, 0.3, "60 turns a minute")
+	_choose(ids[joints["small_motor"]], "mode", "angle")
+	await wait_physics_frames(120)
+	assert_almost_eq(rad_to_deg(world.builds.rigs.link_of(ids[joints["small_motor"]]).angle()), 90.0, 3.0)
+	for item: String in joints:
+		_set_free(ids[joints[item]])
+		assert_almost_eq(_place(ids[joints[item] + 1]), starts[item], Vector3.ONE * 0.001, "%s goes back" % item)
+
+
+func test_a_hinged_door_opens_when_pushed() -> void:
+	var hinge: Dictionary = _machine("hinge", Vector3(-0.6, 1.5, 0), Vector3.RIGHT)
+	hinge["rot"] = Parts.mounted(Vector3.RIGHT, Quaternion(Vector3.UP, PI / 2.0))
+	var ids: Array[int] = _build([
+		_block(Vector3(6, 1, 6), Vector3.ZERO), _block(Vector3(1, 2, 0.2), Vector3(-1.2, 1.5, 0)),
+		hinge, _block(Vector3(1, 1.9, 0.1), Vector3(0.0, 1.5, 0), -3),
+	])
+	assert_almost_eq(absf(Basis(built.parts[ids[2]]["rot"]).x.y), 1.0, 0.001, "the hinge is upright")
+	_set_free(ids[2])
+	_stand(Vector3(0.2, 0.55, 1.5))
+	await wait_physics_frames(60)
+	world.player.rotation.y = 0.0
+	world.player.auto_move = Vector2(0, -1)
+	await wait_physics_frames(120)
+	world.player.auto_move = Vector2.ZERO
+	gut.p("player %s, door %s" % [world.player.position - spot, _place(ids[3]) - spot])
+	assert_lt(world.player.position.z, spot.z - 0.5, "the player walked through")
+
+
+func test_what_runs_cant_be_changed_or_lost() -> void:
+	var ids: Array[int] = _example("lift")
+	assert_eq(_ask(ME, "undo"), "", "the power cable goes")
+	assert_eq(_ask(ME, "redo"), "")
+	_set_free(ids[1])
+	assert_eq(_ask(ME, "build", [[ids[2]], []]), BuildHost.RUNNING)
+	assert_eq(_ask(ME, "build", [[ids[1]], []]), BuildHost.RUNNING)
+	assert_eq(_ask(ME, "build", [[], [_block(Vector3.ONE, Vector3(0, 1.7, 0), ids[1])]]), BuildHost.NOT_HELD)
+	assert_eq(_ask(ANA, "switch", [ids[1]]), Host.TOO_FAR)
+	# The floor goes, so everything falls. Nothing may be left without a holder.
+	assert_eq(_ask(ME, "build", [[ids[0]], []]), "")
+	assert_true(built.rigs.is_empty(), "what it hung from fell")
+	assert_eq(built.loose.size(), 4)
+	await wait_physics_frames(30)
+	assert_eq(_ask(ME, "undo"), "", "undo brings back what fell")
+	assert_true(built.parts.has(ids[1]))
+
+
+func test_undo_with_a_joint() -> void:
+	var ids: Array[int] = _build([
+		_block(Vector3(3, 1, 3), Vector3.ZERO), _machine("piston", Vector3(0, 0.75, 0)),
+		_block(Vector3(1, 0.2, 1), Vector3(0, 1.1, 0), -2),
+	])
+	assert_eq(_ask(ME, "build", [[ids[1]], []]), "")
+	assert_false(built.parts.has(ids[2]), "nothing holds it now")
+	assert_eq(_ask(ME, "undo"), "")
+	assert_eq(int(built.parts[ids[2]]["on"]), ids[1])
+	_set_free(ids[1])
+	assert_eq(built.rigs[ids[1]].size(), 1)
+	# A joint that isn't there can't hold anything.
+	assert_eq(_ask(ME, "build", [[], [_block(Vector3.ONE, Vector3(0, 1, 2), 99999)]]), Host.NOT_POSSIBLE)
+	assert_eq(_ask(ME, "build", [[], [_block(Vector3.ONE, Vector3(0, 1, 2), -1)]]), Host.NOT_POSSIBLE)
+	assert_eq(_ask(ME, "build", [[], [_block(Vector3.ONE, Vector3(0, 1, 2), -7)]]), Host.NOT_POSSIBLE)
+
+
+func test_running_things_are_saved() -> void:
+	spot.y = world.gen.height_at(spot.x, spot.z) - 0.1
+	var ids: Array[int] = _example("kart")
+	_set_free(ids[0])
+	await wait_physics_frames(60)
+	var now: Vector3 = _place(ids[1])
+	var loaded: WorldState = WorldState.decode(WorldState.encode(world.state.snapshot(world.gen.chunk_size)))
+	assert_eq(loaded.builds.rigs[ids[0]].size(), 1)
+	assert_almost_eq(Vector3(loaded.builds.part_now(ids[1])["pos"]), now, Vector3.ONE * 0.001)
+	assert_eq(loaded.builds.root_of(ids[2]), ids[0])
+
+
+func test_who_may_use_a_vehicle() -> void:
+	spot.y = world.gen.height_at(spot.x, spot.z) - 0.1
+	var ids: Array[int] = _example("kart")
+	var ana: PlayerState = world.state.player(ANA)
+	ana.position = spot + Vector3(1.5, 0.5, 0)
+	world.state.land.take(home, ME, 0, 0, true)
+	assert_eq(_ask(ANA, "switch", [ids[0]]), MachineHost.NOT_SHARED)
+	_set_free(ids[0])
+	assert_eq(_ask(ANA, "switch", [ids[7]]), MachineHost.NOT_SHARED)
+	_stand(Vector3(1.5, 0.5, 0))
+	assert_eq(_ask(ME, "share", [ids[7], true]), "")
+	assert_eq(_ask(ANA, "switch", [ids[7]]), "", "a shared seat is for everyone")
+	assert_eq(_ask(ME, "switch", [ids[7]]), RigHost.TAKEN)
+	assert_eq(_ask(ME, "switch", [ids[0]]), RigHost.SOMEONE_SITS)
+	assert_eq(_ask(ANA, "get_up"), "")
+	assert_eq(_ask(ANA, "get_up"), Host.NOT_POSSIBLE)
+	assert_eq(_ask(ANA, "set_up", [ids[2], "drives", "no"]), MachineHost.NOT_SHARED)
+	# A cable to the house would be torn off.
+	assert_eq(_ask(ME, "switch", [ids[0]]), "")
+	var house: int = _build([_block(Vector3(1, 1, 1), Vector3(3, 0, 0)), _machine("battery", Vector3(3, 0.9, 0))])[1]
+	bag.add("copper_wire", 20)
+	assert_eq(_ask(ME, "cable", [house, ids[9]]), "")
+	assert_eq(_ask(ME, "switch", [ids[0]]), RigHost.STILL_WIRED)
+	assert_eq(_ask(ME, "undo"), "")
+	assert_eq(_ask(ME, "cable", [house, ids[0]]), "")
+	_device(house).charge = 100000.0
+	_device(ids[9]).charge = 0.0
+	assert_true([house, ids[9]].all(func(id: int) -> bool: return _shares_power(id, ids[0])), "the stand charges it")
+	assert_eq(_ask(ME, "switch", [ids[0]]), "")
+	assert_false(_shares_power(house, ids[9]), "but not from afar")
+
+
+func _shares_power(a: int, b: int) -> bool:
+	world.host.machines.tick(0.25)
+	return world.host.machines._groups.any(func(group: Array) -> bool: return a in group and b in group)

@@ -49,6 +49,13 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 24
 toggle_mode = true
 
+[node name="CreativeButton" type="Button" parent="Center/Column"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 54)
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+toggle_mode = true
+
 [node name="WorldsScroll" type="ScrollContainer" parent="Center/Column"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 200)

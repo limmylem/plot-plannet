@@ -59,6 +59,7 @@ const REQUESTS: Dictionary[String, Array] = {
 	"cancel": [TYPE_INT, TYPE_INT],
 	"trade_sell": [TYPE_STRING, TYPE_INT],
 	"trade_buy": [TYPE_STRING, TYPE_INT],
+	"creative": [TYPE_STRING, TYPE_STRING],
 }
 
 var building: BuildHost
@@ -66,6 +67,7 @@ var machines: MachineHost
 var rigs: RigHost
 var logic: LogicHost
 var belts: Belts
+var creative: CreativeHost
 
 var _world: GameWorld
 var _state: WorldState
@@ -88,6 +90,7 @@ func _init(world: GameWorld) -> void:
 	rigs = RigHost.new(world, self)
 	logic = LogicHost.new(world)
 	belts = Belts.new(world)
+	creative = CreativeHost.new(world, self)
 	_rules = _state.gathering
 	_net = DataFile.load_dict(Session.DATA_PATH)
 	_patience = DataFile.load_dict(Market.DATA_PATH)["blocked_patience_s"]
@@ -113,6 +116,8 @@ func request_dig(player_id: String, center: Vector3) -> String:
 		return TOO_FAR
 	var player: PlayerState = _state.player(player_id)
 	var kind: String = Items.tool_kind(player.held_item())
+	if _state.is_creative:
+		kind = "pick"
 	if not _world.rules.can_dig_with(kind):
 		return NEEDS_DIGGER
 	var radius: float = _rules["dig_radius_m"]
@@ -132,7 +137,7 @@ func request_dig(player_id: String, center: Vector3) -> String:
 		if Items.tier_of(id) > 0:
 			if kind != "pick":
 				return "You need a pick for %s" % Items.name_of(id).to_lower()
-			if Items.tier_of(player.held_item()) < Items.tier_of(id) - 1:
+			if not _state.is_creative and Items.tier_of(player.held_item()) < Items.tier_of(id) - 1:
 				return "You need a better pick for %s" % Items.name_of(id).to_lower()
 	if found.is_empty():
 		return NOT_POSSIBLE
@@ -145,10 +150,14 @@ func request_dig(player_id: String, center: Vector3) -> String:
 		units[id] = floori(amount)
 		total += units[id]
 	if total > player.inventory.max_units - player.inventory.units_used():
-		return BACKPACK_FULL
+		if not _state.is_creative:
+			return BACKPACK_FULL
+		units.clear()
 	start_wait(player_id, "dig", _world.rules.dig_interval(player.held_item(), center))
 
 	for id: String in found:
+		if not units.has(id):
+			continue
 		player.leftovers[id] = found[id] + player.leftovers.get(id, 0.0) - units[id]
 		if units[id] > 0:
 			player.inventory.add(id, units[id])
@@ -569,6 +578,10 @@ func request_wire(player_id: String, from: int, to: int, port: String) -> String
 	return building.lay_wire(player_id, from, to, port)
 
 
+func request_creative(player_id: String, what: String, which: String) -> String:
+	return creative.handle(player_id, what, which)
+
+
 func request_get_up(player_id: String) -> String:
 	return rigs.leave(player_id)
 
@@ -706,6 +719,11 @@ func is_too_soon(player_id: String, action: String) -> bool:
 func start_wait(player_id: String, action: String, seconds: float) -> void:
 	var key: String = player_id + " " + action
 	_ready_at[key] = maxi(_ready_at.get(key, 0), Time.get_ticks_msec()) + int(seconds * 1000.0)
+
+
+## Forgets a wait, for things the host does in one go.
+func end_wait(player_id: String, action: String) -> void:
+	_ready_at.erase(player_id + " " + action)
 
 
 # Everyone gets a steady allowance of requests, with some saved up for a burst.

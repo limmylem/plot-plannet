@@ -59,7 +59,7 @@ func _process(delta: float) -> void:
 		var costs: Dictionary[String, int] = tools.plan_costs()
 		for id: String in costs:
 			needs.append("%d %s (you have %d)" % [costs[id], Items.name_of(id).to_lower(), bag.count_of(id)])
-		lines.append("Costs %s     Mass %s" % [", ".join(needs), _mass_text(tools.plan_mass())])
+		lines.append("%s     Mass %s" % ["Free" if _world.state.is_creative else "Costs " + ", ".join(needs), _mass_text(tools.plan_mass())])
 	var target: Dictionary = tools.aimed_part()
 	if not target.is_empty():
 		lines.append("Looking at: %s, %s, worth %d %s" % [

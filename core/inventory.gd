@@ -32,6 +32,13 @@ func copy() -> Inventory:
 	return twin
 
 
+func empty() -> void:
+	materials.clear()
+	for i: int in slots.size():
+		slots[i] = {}
+	changed.emit()
+
+
 func is_empty() -> bool:
 	return materials.is_empty() and slots.all(func(slot: Dictionary) -> bool: return slot.is_empty())
 

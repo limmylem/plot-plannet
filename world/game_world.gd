@@ -66,6 +66,7 @@ var _failed_leave_ms: int = -1000000
 @onready var plot_screen: PlotScreen = %PlotScreen
 @onready var build_screen: BuildScreen = %BuildScreen
 @onready var machine_screen: MachineScreen = %MachineScreen
+@onready var creative_screen: CreativeScreen = %CreativeScreen
 
 
 func _ready() -> void:
@@ -133,6 +134,7 @@ func _ready() -> void:
 	build_tools.setup(self)
 	build_screen.setup(self)
 	machine_screen.setup(self)
+	creative_screen.setup(self)
 	is_loaded = true
 	player.is_active = true
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -294,6 +296,16 @@ func _free_stuck_players() -> void:
 			if goal != Vector3.INF:
 				host.rigs.leave(Net.peers[number].player_id)
 				Net.put(number, goal)
+
+
+## Puts a player somewhere else. The ground there loads before they fall.
+func put_player(player_id: String, at: Vector3) -> void:
+	if player_id == LOCAL_PLAYER:
+		player.position = at
+		player.velocity = Vector3.ZERO
+	for number: int in Net.peers:
+		if Net.peers[number].is_joined and Net.peers[number].player_id == player_id:
+			Net.put(number, at)
 
 
 ## False if this step takes a blocked player deeper into a plot. Being a little

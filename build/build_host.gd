@@ -499,6 +499,8 @@ func _pay(player_id: String, removed: Array, added: Array, step: Step) -> void:
 
 # What a player's bag gains, and with numbers below zero, loses.
 func _change(removed: Array, added: Array, step: Step) -> Dictionary[String, int]:
+	if _world.state.is_creative:
+		return {}
 	var change: Dictionary[String, int] = Parts.costs(removed)
 	var costs: Dictionary[String, int] = Parts.costs(added)
 	for id: String in costs:

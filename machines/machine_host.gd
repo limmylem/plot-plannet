@@ -100,14 +100,8 @@ func set_up(player_id: String, id: int, key: String, text: String) -> String:
 	):
 		return Host.NOT_ALLOWED
 	var device: Device = _builds.devices[id]
-	if key == "code" and device.kind() == "keypad":
-		text = text.strip_edges()
-		if text.is_empty() or text.length() > 12:
-			return "A code has 1 to 12 characters"
-		device.kept["code"] = text
-		device.kept["has_code"] = true
-	elif not device.set_setting(key, text):
-		return Host.NOT_POSSIBLE
+	if not device.set_up(key, text):
+		return "A code has 1 to %d characters" % Device.MOST_CODE if key == "code" else Host.NOT_POSSIBLE
 	_builds.device_changed.emit(id)
 	if device.kind() == "joint":
 		_world.builds.rigs.set_up_again(root)
@@ -362,8 +356,10 @@ func _run_group(group: Array, seconds: float) -> void:
 					want[device] = _watts_wanted(device)
 				else:
 					others.append(device)
+	# With free power, everything that's asked for is simply there.
+	var gift: float = _sum(want) if _is_gifted() else 0.0
 	var flow: Dictionary[String, float] = PowerGrid.settle(
-		_sum(free), _sum(coal), _sum(want), _sum(give), _sum(room)
+		_sum(free) + gift, _sum(coal), _sum(want), _sum(give), _sum(room)
 	)
 	for device: Device in free:
 		device.power = free[device]
@@ -376,7 +372,7 @@ func _run_group(group: Array, seconds: float) -> void:
 		device.power = change
 	var part_met: float = flow["used"] / _sum(want) if _sum(want) > 0.0 else 0.0
 	for device: Device in want:
-		device.power = part_met if want[device] > 0.0 else float(_has_supply(flow, free, coal, give))
+		device.power = part_met if want[device] > 0.0 else float(_is_gifted() or _has_supply(flow, free, coal, give))
 		if want[device] > 0.0:
 			_work(device, seconds * part_met)
 	for device: Device in others:
@@ -415,6 +411,10 @@ func has_work(device: Device) -> bool:
 		"lamp", "conveyor":
 			return device.is_on
 	return false
+
+
+func _is_gifted() -> bool:
+	return _world.state.is_creative and _world.state.has_free_power
 
 
 func _has_supply(

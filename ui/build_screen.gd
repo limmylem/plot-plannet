@@ -56,15 +56,20 @@ func refresh() -> void:
 	for id: String in Parts.shapes():
 		_add_choice(shapes, Parts.shapes()[id]["name"], draft["shape"] == id, _choose_shape.bind(id))
 	var owned: Array[String] = []
+	var is_free: bool = _world.state.is_creative
+	if is_free:
+		owned.assign(Items.items().keys().filter(Device.is_device))
 	for slot: Dictionary in _me().inventory.slots:
 		if not slot.is_empty() and Device.is_device(slot["id"]) and slot["id"] not in owned:
 			owned.append(slot["id"])
 	if not owned.is_empty():
-		_add_label(_choices, "Machines you have", 24)
-		var machines: Control = _add_grid(_choices, 2)
+		_add_label(_choices, "Machines" if is_free else "Machines you have", 24)
+		var machines: Control = _add_grid(_choices, 3 if is_free else 2)
 		for id: String in owned:
 			_add_choice(
-				machines, "%s  %d" % [Items.name_of(id), _me().inventory.count_of(id)],
+				machines, Items.name_of(id) if is_free else "%s  %d" % [
+					Items.name_of(id), _me().inventory.count_of(id),
+				],
 				draft["shape"] == Parts.DEVICE and draft["mat"] == id, _tools.choose_machine.bind(id)
 			)
 	_add_label(_choices, "Turn step", 24)
@@ -82,7 +87,7 @@ func refresh() -> void:
 		if Items.materials()[id].get("is_liquid", false):
 			continue
 		var count: int = _me().inventory.count_of(id)
-		if count > 0 or id == draft["mat"] or id in ["wood", "stone"]:
+		if count > 0 or is_free or id == draft["mat"] or id in ["wood", "stone"]:
 			_add_choice(
 				materials, "%s  %d" % [Items.name_of(id), count], draft["mat"] == id,
 				_tools.choose_material.bind(id)

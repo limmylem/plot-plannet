@@ -15,5 +15,6 @@
   "max_slope_deg": 50,
   "mouse_degrees_per_pixel": 0.12,
   "field_of_view": 80,
-  "fly_speed": 7
+  "fly_speed": 7,
+  "creative_speed_up": 4
 }

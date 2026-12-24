@@ -384,11 +384,12 @@ func _move(at: Vector3, yaw: float, pitch: float, is_crouched: bool, correction:
 	if (
 		world.is_inside_ground(at)
 		or not world.may_step(peer.player_id, peer.move_check.position, at)
-		or not peer.move_check.accept(at, _now())
+		or not (_may_jump(at) or peer.move_check.accept(at, _now()))
 	):
 		peer.correction += 1
 		_correct.rpc_id(number, peer.move_check.position, peer.correction)
 		return
+	peer.move_check.position = at
 	peer.yaw = fposmod(yaw, TAU)
 	peer.pitch = clampf(pitch, -PI / 2.0, PI / 2.0)
 	peer.is_crouched = is_crouched
@@ -396,6 +397,11 @@ func _move(at: Vector3, yaw: float, pitch: float, is_crouched: bool, correction:
 	player.position = at
 	player.yaw = peer.yaw
 	player.pitch = peer.pitch
+
+
+# In creative mode everyone can fly fast, so only the map's edge counts.
+func _may_jump(at: Vector3) -> bool:
+	return world.state.is_creative and at.is_finite() and world.gen.is_inside(at.x, at.z)
 
 
 ## Puts a joined player somewhere else, whatever they were doing.

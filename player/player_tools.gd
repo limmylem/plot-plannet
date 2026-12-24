@@ -125,7 +125,7 @@ func use() -> String:
 		wait = world.state.gathering["chop_interval_s"]
 	elif hit["collider"] == world.terrain:
 		var kind: String = Items.tool_kind(_held_item())
-		if not world.rules.can_dig_with(kind):
+		if not world.rules.can_dig_with(kind) and not world.state.is_creative:
 			return Host.NEEDS_DIGGER
 		wait = world.rules.dig_interval(_held_item(), hit["position"])
 		reason = world.ask("dig", [hit["position"]])

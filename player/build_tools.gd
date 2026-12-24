@@ -107,7 +107,7 @@ func set_on(turn_on: bool) -> void:
 	_forget_selection()
 	_mirror = {}
 	if not is_on:
-		_world.player.is_flying = false
+		_world.player.is_flying = _world.player.is_flying and _world.state.is_creative
 		for mark: MeshInstance3D in _marks():
 			mark.hide()
 	changed.emit()
@@ -219,6 +219,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("build"):
 		set_on(not is_on)
+	elif event.is_action_pressed("fly") and _world.state.is_creative and _world.player.seat == 0:
+		_world.answer(_toggle_fly())
 	elif event.is_action_pressed("cable") and not (event as InputEventWithModifiers).ctrl_pressed:
 		if not is_on:
 			set_on(true)
@@ -807,7 +809,7 @@ func _check_plan() -> void:
 		if not problem.is_empty():
 			return
 	var bag: Inventory = _world.state.player(GameWorld.LOCAL_PLAYER).inventory
-	var costs: Dictionary[String, int] = plan_costs()
+	var costs: Dictionary[String, int] = {} if _world.state.is_creative else plan_costs()
 	for id: String in costs:
 		if tool != Tool.CUT and bag.count_of(id) < costs[id]:
 			problem = BuildHost.NO_MATERIALS % [costs[id] - bag.count_of(id), Items.name_of(id).to_lower()]
@@ -864,6 +866,8 @@ func _toggle_fly() -> String:
 
 
 func _may_fly() -> bool:
+	if _world.state.is_creative:
+		return true
 	var chunk: Vector2i = _world.gen.chunk_at(_world.player.position)
 	var land: Land = _world.state.land
 	return land.chunks.has(chunk) and land.level_of(_world.state.my_id, chunk) >= Land.Level.BUILDER
@@ -932,7 +936,7 @@ func _aim_cable() -> void:
 		return
 	var wire: int = cable_wire()
 	var have: int = _world.state.player(GameWorld.LOCAL_PLAYER).inventory.count_of(BuildHost.WIRE)
-	if wire > have:
+	if wire > have and not _world.state.is_creative:
 		problem = BuildHost.NO_MATERIALS % [wire - have, Items.name_of(BuildHost.WIRE).to_lower()]
 
 

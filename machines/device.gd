@@ -4,9 +4,12 @@ extends RefCounted
 ## furnace and its jobs. The machine itself is a part like any other, with the
 ## same id. Only the Host changes this, through MachineHost.
 
+const MOST_CODE: int = 12
 const RULES_PATH: String = "res://data/power.json"
 
 static var _rules: Dictionary = {}
+## Item to its settings as the data has them.
+static var _first: Dictionary[String, Dictionary] = {}
 
 var id: int
 ## Which machine this is, like "furnace".
@@ -44,16 +47,25 @@ var power: float = 0.0
 ## Its power network, in watts: made, used, into batteries and wasted.
 var network: PackedFloat32Array = [0.0, 0.0, 0.0, 0.0]
 
+var _info: Dictionary
+var _kind: String
+
 
 func _init(p_id: int, p_item: String) -> void:
 	id = p_id
 	item = p_item
-	var info: Dictionary = info_of(item)
-	is_on = info["kind"] != "lever"
-	if info["kind"] == "station":
+	_info = info_of(item)
+	_kind = _info["kind"]
+	if not _first.has(item):
+		var first: Dictionary = {}
+		for about: Dictionary in _info.get("settings", []):
+			first[about["key"]] = about["first"]
+		_first[item] = first
+	is_on = _kind != "lever"
+	if _kind == "station":
 		store = Inventory.new(rules()["station_units"], rules()["station_slots"])
-	elif info.has("units"):
-		store = Inventory.new(info["units"], info["slots"])
+	elif _info.has("units"):
+		store = Inventory.new(_info["units"], _info["slots"])
 
 
 static func rules() -> Dictionary:
@@ -72,11 +84,11 @@ static func info_of(item_id: String) -> Dictionary:
 
 
 func info() -> Dictionary:
-	return info_of(item)
+	return _info
 
 
 func kind() -> String:
-	return info()["kind"]
+	return _kind
 
 
 ## True if something is inside that would be lost with the machine.
@@ -109,12 +121,7 @@ func joint() -> String:
 
 ## What a setting is now.
 func setting(key: String) -> Variant:
-	if settings.has(key):
-		return settings[key]
-	for about: Dictionary in info().get("settings", []):
-		if about["key"] == key:
-			return about["first"]
-	return null
+	return settings[key] if settings.has(key) else _first[item].get(key)
 
 
 ## Changes a setting from text. Returns false if that isn't possible.
@@ -132,6 +139,18 @@ func set_setting(key: String, text: String) -> bool:
 		settings[key] = clampf(text.to_float(), about["lowest"], about["highest"])
 		return true
 	return false
+
+
+## Changes a setting, or the code of a keypad. Returns false if that isn't possible.
+func set_up(key: String, text: String) -> bool:
+	if key != "code" or kind() != "keypad":
+		return set_setting(key, text)
+	text = text.strip_edges()
+	if text.is_empty() or text.length() > MOST_CODE:
+		return false
+	kept["code"] = text
+	kept["has_code"] = true
+	return true
 
 
 ## The same as to_data, without what friends shouldn't find out.

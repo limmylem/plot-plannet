@@ -3,6 +3,7 @@ extends RefCounted
 ## Everything about a world that isn't decided by its seed. This is what gets
 ## saved: time, players, dug ground, gathered plants and dropped items.
 
+signal creative_changed
 signal plant_gathered(chunk: Vector2i, plant: int, minute: float)
 signal tree_chopped(tree: Vector3i, hits: float)
 ## A drop appeared, changed its count or was used up.
@@ -47,6 +48,9 @@ var next_drop: int = 1
 ## Not saved, so a half-chopped tree heals when the world is closed.
 var chops: Dictionary[Vector3i, float] = {}
 var gathering: Dictionary
+## Creative mode, for trying things out. Only CreativeHost changes it.
+var is_creative: bool = false
+var has_free_power: bool = true
 ## Real minutes in one day and night.
 var day_minutes: float
 
@@ -64,6 +68,12 @@ func _init(p_seed: int) -> void:
 	builds = BuildState.new(DataFile.load_dict(PLANET_PATH)["chunk_m"])
 	gathering = DataFile.load_dict(GATHERING_PATH)
 	_region_chunks = DataFile.load_dict(SETTINGS_PATH)["region_chunks"]
+
+
+func set_creative(is_on: bool, free_power: bool) -> void:
+	is_creative = is_on
+	has_free_power = free_power
+	creative_changed.emit()
 
 
 func player(id: String) -> PlayerState:
@@ -154,7 +164,7 @@ func snapshot(chunk_m: int) -> Dictionary[String, Dictionary]:
 	var parts: Dictionary[String, Dictionary] = {}
 	parts[WORLD_PART] = {
 		"format": FORMAT, "seed": world_seed, "id": world_id, "minutes": minutes, "next_drop": next_drop,
-		"next_part": builds.next_id,
+		"next_part": builds.next_id, "creative": is_creative, "free_power": has_free_power,
 	}
 	var player_data: Dictionary = {}
 	var money: Dictionary = {}
@@ -219,6 +229,8 @@ static func decode(files: Dictionary[String, PackedByteArray]) -> WorldState:
 	state.minutes = world["minutes"]
 	state.next_drop = world["next_drop"]
 	state.builds.next_id = world["next_part"]
+	state.is_creative = world["creative"]
+	state.has_free_power = world["free_power"]
 	for id: String in parts[PLAYERS_PART]["players"]:
 		state.player(id).load_data(parts[PLAYERS_PART]["players"][id])
 		state.player(id).money = parts[MONEY_PART]["players"][id]
@@ -266,6 +278,9 @@ static func _upgrade(part: Dictionary, part_name: String) -> bool:
 		# Format 5 added machines and power cables.
 		part["builds"]["devices"] = {}
 		part["builds"]["cables"] = {}
+	if format <= 5 and part_name == WORLD_PART:
+		part["creative"] = false
+		part["free_power"] = true
 	if format <= 5 and part_name.begins_with(REGION_PREFIX) and not part["builds"].is_empty():
 		# Format 6 added settings and signals.
 		for id: int in part["builds"]["devices"]:

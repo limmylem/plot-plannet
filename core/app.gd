@@ -60,8 +60,9 @@ func open_main_menu() -> void:
 
 
 ## Makes a new world. Without a folder it's never saved, which suits tests.
-func open_world(new_seed: int, folder: String = "") -> void:
+func open_world(new_seed: int, folder: String = "", is_creative: bool = false) -> void:
 	world_state = WorldState.new(new_seed)
+	world_state.is_creative = is_creative
 	world_folder = folder
 	world_notice = ""
 	await _change_scene(GAME_WORLD)
