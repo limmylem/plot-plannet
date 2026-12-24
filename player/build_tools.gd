@@ -53,6 +53,12 @@ var _mirror_mark: MeshInstance3D = MeshInstance3D.new()
 var _box_mark: MeshInstance3D = MeshInstance3D.new()
 var _chosen_mark: MeshInstance3D = MeshInstance3D.new()
 var _cable_mark: MeshInstance3D = MeshInstance3D.new()
+## Lines that show the grid where the player looks, and where they go.
+var _grid_mark: MeshInstance3D = MeshInstance3D.new()
+var _grid_shown: float = -1.0
+var _grid_frame: Basis = Basis.IDENTITY
+var _grid_axis: int = Vector3.AXIS_Y
+var _grid_at: Vector3 = Vector3.ZERO
 var _shown: Array = []
 var _shown_hole: Dictionary = {}
 var _since_check: float = 0.0
@@ -78,6 +84,11 @@ func setup(world: GameWorld) -> void:
 	_box_mark.material_override = _see_through(CHOSEN)
 	_chosen_mark.material_override = _see_through(CHOSEN)
 	_cable_mark.material_override = _see_through(GOOD)
+	var lines: StandardMaterial3D = _see_through(Color(1, 1, 1, 0.8))
+	lines.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lines.vertex_color_use_as_albedo = true
+	lines.grow = false
+	_grid_mark.material_override = lines
 	_side_mark.mesh = BoxMesh.new()
 	_mirror_mark.mesh = BoxMesh.new()
 	_box_mark.mesh = BoxMesh.new()
@@ -292,13 +303,17 @@ func aim() -> void:
 		Tool.PLACE:
 			var part: Dictionary = draft.duplicate()
 			part["rot"] = _turn
-			part["pos"] = _spot_for([part], target)
+			part["pos"] = Vector3.ZERO
+			var guide: Dictionary = _guide_for([part], target)
+			part["rot"] = _turn_along(guide)
+			part["pos"] = _spot_for([part], target, guide)
 			_plan_with_mirror([part])
 		Tool.PASTE:
 			var parts: Array[Dictionary] = []
+			var guide: Dictionary = _guide_for(_copied, target)
 			for part: Dictionary in _copied:
-				parts.append(Parts.moved(part, Transform3D(Basis(_turn), Vector3.ZERO)))
-			var move: Transform3D = Transform3D(Basis.IDENTITY, _spot_for(parts, target))
+				parts.append(Parts.moved(part, Transform3D(Basis(_turn_along(guide)), Vector3.ZERO)))
+			var move: Transform3D = Transform3D(Basis.IDENTITY, _spot_for(parts, target, guide))
 			for i: int in parts.size():
 				parts[i] = Parts.moved(parts[i], move)
 			_plan_with_mirror(parts)
@@ -343,6 +358,9 @@ func click() -> String:
 func remove() -> String:
 	if tool == Tool.CABLE:
 		aim()
+		if _cable_from > 0:
+			_cable_from = 0
+			return ""
 		if _aimed_cable == 0:
 			return "Look at a cable first"
 		return _world.ask("cut_cable", [_aimed_cable])
@@ -395,7 +413,31 @@ func resize(steps: int) -> void:
 ## Turns the ghost around one of the world's axes.
 func turn(axis: Vector3, degrees: float) -> void:
 	_turn = (Quaternion(axis, deg_to_rad(degrees)) * _turn).normalized()
+	if turn_step == 90.0 and is_equal_approx(fmod(absf(degrees), 90.0), 0.0) and _is_lined_up(Basis.IDENTITY, Basis(_turn)):
+		_turn = _to_quarters(_turn)
 	changed.emit()
+
+
+## How far each press of a turning key turns. Going back to quarter turns also
+## puts the ghost straight again.
+func set_turn_step(degrees: float) -> void:
+	turn_step = degrees
+	if degrees == 90.0:
+		_turn = _to_quarters(_turn)
+	changed.emit()
+
+
+# The nearest rotation made of only quarter turns, without any rounding left.
+func _to_quarters(turned: Quaternion) -> Quaternion:
+	var basis: Basis = Basis(turned)
+	var x: Vector3 = Vector3.ZERO
+	var long: int = basis.x.abs().max_axis_index()
+	x[long] = signf(basis.x[long])
+	var y: Vector3 = Vector3.ZERO
+	var rest: Vector3 = basis.y.abs()
+	rest[long] = -1.0
+	y[rest.max_axis_index()] = signf(basis.y[rest.max_axis_index()])
+	return Basis(x, y, x.cross(y)).get_rotation_quaternion()
 
 
 ## Copies the selected parts, or the one the player looks at.
@@ -450,17 +492,17 @@ func select_between(from: Vector3, to: Vector3) -> void:
 
 
 # Where the middle of these parts goes, so that they sit against what the player
-# looks at and line up with the grid. The parts are placed around zero.
-func _spot_for(parts: Array[Dictionary], target: Dictionary) -> Vector3:
+# looks at and lock in with the grid and the parts beside them. The parts are
+# placed around zero.
+func _spot_for(parts: Array[Dictionary], target: Dictionary, guide: Dictionary) -> Vector3:
 	var at: Vector3 = _aim["position"]
 	var normal: Vector3 = _aim["normal"]
-	var frame: Basis = Basis.IDENTITY
-	var origin: Vector3 = Vector3.ZERO
-	if not target.is_empty():
-		frame = Basis(target["rot"])
-		origin = frame.inverse() * Vector3(target["pos"]) + PartShape.of(target).box.position
-	elif normal.y > 0.5:
-		normal = Vector3.UP
+	var frame: Basis = Basis.IDENTITY if guide.is_empty() else Basis(guide["rot"])
+	if target.is_empty():
+		# The ground is never quite flat, so build as if it were.
+		var side_of: Vector3 = frame.inverse() * normal
+		var facing: int = Vector3.AXIS_Y if normal.y > 0.5 else side_of.abs().max_axis_index()
+		normal = Vector3.UP if normal.y > 0.5 else frame[facing] * signf(side_of[facing])
 	var local_normal: Vector3 = frame.inverse() * normal
 	var axis: int = local_normal.abs().max_axis_index()
 	var is_flat: bool = absf(local_normal[axis]) > 0.999
@@ -478,33 +520,178 @@ func _spot_for(parts: Array[Dictionary], target: Dictionary) -> Vector3:
 			low = low.min(seen)
 			high = high.max(seen)
 	var spot: Vector3 = at - normal * depth
-	if grid <= 0.0 or not is_flat:
+	_grid_frame = frame
+	_grid_axis = axis
+	_grid_at = at
+	if grid <= 0.0:
 		return spot
-	# Line up the lowest corner with the grid, seen from what it's built against.
+
+	# From here on everything is seen from what it's built against.
 	var from: Vector3 = frame.inverse() * spot + low
+	var wanted: Vector3 = from
+	var size: Vector3 = high - low
+	var origin: Vector3 = Vector3.ZERO if guide.is_empty() else _box_in(frame, guide).position
+	var near: Array[AABB] = []
+	if tool != Tool.CUT:
+		near = _boxes_beside(frame, AABB(from, size), guide)
 	for i: int in 3:
 		if i != axis:
-			from[i] = snappedf(from[i] - origin[i], grid) + origin[i]
-		elif target.is_empty():
-			# On the ground, go down to the next step, so that it surely touches.
-			from[i] = (
-				floorf(from[i] / grid + 0.01) * grid if local_normal[i] > 0.0
-				else ceilf((from[i] + high[i] - low[i]) / grid - 0.01) * grid - high[i] + low[i]
-			)
+			from[i] = _lock(from[i], size, i, origin[i], near)
+	if not is_flat:
+		# On a slope, follow the surface to the new place.
+		from[axis] -= (from - wanted).dot(local_normal) / local_normal[axis]
+	elif target.is_empty():
+		from[axis] = _lock_to_ground(from, size, axis, local_normal[axis], origin[axis], near)
+	_grid_at = frame * from
 	return frame * (from - low)
+
+
+# The best place for one side of something this long: on a grid line, or level
+# with an edge of a part beside it, whichever is nearest. Edges count for more.
+func _lock(from: float, whole: Vector3, axis: int, origin: float, near: Array[AABB]) -> float:
+	var size: float = whole[axis]
+	var magnet: float = minf(_rules["magnet_m"], maxf(grid, 0.1))
+	var best: float = snappedf(from - origin, grid) + origin
+	var best_cost: float = absf(best - from) + _notch(best, whole, axis, near)
+	for box: AABB in near:
+		for spot: float in [
+			box.position[axis], box.end[axis] - size, box.end[axis], box.position[axis] - size,
+		]:
+			var cost: float = absf(spot - from) * float(_rules["edge_pull"]) + _notch(spot, whole, axis, near)
+			if absf(spot - from) <= magnet and cost < best_cost - 0.0001:
+				best = spot
+				best_cost = cost
+	return best
+
+
+# Where two walls meet, both should reach the outside of the corner. If one only
+# touches the other's side, that leaves a notch, or a room that's a wall's
+# thickness too long. So touching like that counts as further away.
+func _notch(from: float, whole: Vector3, axis: int, near: Array[AABB]) -> float:
+	for box: AABB in near:
+		if (
+			(_is_wall(whole, axis) or _is_wall(box.size, axis))
+			and (absf(from - box.end[axis]) < 0.001 or absf(from + whole[axis] - box.position[axis]) < 0.001)
+		):
+			return _rules["magnet_m"]
+	return 0.0
+
+
+# True for something flat that's thin this way, but not for a post.
+func _is_wall(size: Vector3, axis: int) -> bool:
+	var others: Vector3 = size
+	others[axis] = INF
+	return size[axis] < float(_rules["thin_m"]) and others[others.min_axis_index()] >= 0.5
+
+
+# On the ground, stand level with the part beside it. If there is none, go down
+# to the next grid step, which surely touches the ground.
+func _lock_to_ground(
+	from: Vector3, size: Vector3, axis: int, facing: float, origin: float, near: Array[AABB]
+) -> float:
+	var best: float = INF
+	if facing > 0.0:
+		var here: AABB = AABB(from, size).grow(0.01)
+		here.position[axis] -= float(_rules["level_m"])
+		here.size[axis] += 2.0 * float(_rules["level_m"])
+		for box: AABB in near:
+			if here.intersects(box) and absf(box.position[axis] - from[axis]) < absf(best - from[axis]):
+				best = box.position[axis]
+	if absf(best - from[axis]) <= float(_rules["level_m"]):
+		return best
+	if facing > 0.0:
+		return floorf((from[axis] - origin) / grid + 0.01) * grid + origin
+	return ceilf((from[axis] + size[axis] - origin) / grid - 0.01) * grid - size[axis] + origin
+
+
+# The parts beside this box that are turned the same way, seen from the frame.
+func _boxes_beside(frame: Basis, area: AABB, guide: Dictionary) -> Array[AABB]:
+	var result: Array[AABB] = []
+	if guide.is_empty():
+		return result
+	area = area.grow(_rules["magnet_m"])
+	area.position.y -= _rules["level_m"]
+	area.size.y += 2.0 * float(_rules["level_m"])
+	for id: int in _world.state.builds.parts_in(Transform3D(frame, Vector3.ZERO) * area):
+		var part: Dictionary = _world.state.builds.parts[id]
+		if not _is_lined_up(frame, Basis(part["rot"])):
+			continue
+		var box: AABB = _box_in(frame, part)
+		if box.get_longest_axis_size() >= 0.5 and box.intersects(area):
+			result.append(box)
+	return result
+
+
+func _box_in(frame: Basis, part: Dictionary) -> AABB:
+	return Transform3D(frame.inverse() * Basis(part["rot"]), frame.inverse() * Vector3(part["pos"])) * PartShape.of(part).box
+
+
+# True if two things only differ by quarter turns.
+func _is_lined_up(a: Basis, b: Basis) -> bool:
+	var turned: Basis = a.inverse() * b
+	for i: int in 3:
+		if absf(turned[i][turned[i].abs().max_axis_index()]) < 0.9999:
+			return false
+	return true
+
+
+# The part that sets the grid: the one looked at, or else the nearest beside
+# where these parts would stand. {} on open ground.
+func _guide_for(parts: Array[Dictionary], target: Dictionary) -> Dictionary:
+	if not target.is_empty():
+		return target
+	var at: Vector3 = _aim["position"]
+	var area: AABB = Parts.bounds(parts[0])
+	for part: Dictionary in parts:
+		area = area.merge(Parts.bounds(part))
+	area.position = at - area.size * 0.5
+	var best: Dictionary = {}
+	var least: float = INF
+	for id: int in _world.state.builds.parts_in(area.grow(_rules["magnet_m"])):
+		var part: Dictionary = _world.state.builds.parts[id]
+		var box: AABB = Parts.bounds(part)
+		var distance: float = at.distance_to(at.clamp(box.position, box.end))
+		# Only something that stands straight, and isn't just a small ornament.
+		if box.get_longest_axis_size() >= 0.5 and _is_upright(Basis(part["rot"])) and distance < least:
+			least = distance
+			best = part
+	return best
+
+
+func _is_upright(turned: Basis) -> bool:
+	for i: int in 3:
+		if absf(turned[i].y) > 0.9999:
+			return true
+	return false
+
+
+# With turns locked to quarters, things also turn along with what they're built
+# against. A copied part that has its own angle keeps it.
+func _turn_along(guide: Dictionary) -> Quaternion:
+	if turn_step != 90.0 or guide.is_empty() or not _is_lined_up(Basis.IDENTITY, Basis(_turn)):
+		return _turn
+	var turned: Basis = Basis(guide["rot"])
+	if not _is_upright(turned):
+		return _turn
+	for i: int in 3:
+		if absf(turned[i].y) < 0.01:
+			var angle: float = atan2(-turned[i].z, turned[i].x)
+			return (Quaternion(Vector3.UP, angle - snappedf(angle, PI / 2.0)) * _turn).normalized()
+	return _turn
 
 
 # A hole goes right through if it's deep enough. If not, it starts at the surface.
 func _plan_cut(target: Dictionary) -> void:
 	var hole: Dictionary = draft.duplicate()
-	hole["rot"] = _turn
+	var turned: Quaternion = _turn_along(target)
+	hole["rot"] = turned
 	hole["pos"] = Vector3.ZERO
 	var frame: Basis = Basis(target["rot"])
 	var normal: Vector3 = _aim["normal"]
-	var spot: Vector3 = _spot_for([hole], target)
+	var spot: Vector3 = _spot_for([hole], target, target)
 	var half: float = 0.0
 	var thick: float = 0.0
-	for corner: Vector3 in Transform3D(Basis(_turn), Vector3.ZERO) * PartShape.of(hole).corners():
+	for corner: Vector3 in Transform3D(Basis(turned), Vector3.ZERO) * PartShape.of(hole).corners():
 		half = maxf(half, absf(corner.dot(normal)))
 	for corner: Vector3 in Transform3D(frame, Vector3.ZERO) * PartShape.of(target).corners():
 		thick = maxf(thick, absf(corner.dot(normal)))
@@ -515,12 +702,12 @@ func _plan_cut(target: Dictionary) -> void:
 	var back: Transform3D = Parts.place_of(target).affine_inverse()
 	var cut: Dictionary = {
 		"shape": hole["shape"], "size": hole["size"], "pos": back * Vector3(hole["pos"]),
-		"rot": (Quaternion(target["rot"]).inverse() * _turn).normalized(),
+		"rot": (Quaternion(target["rot"]).inverse() * turned).normalized(),
 	}
 	if half >= thick - 0.001:
 		# A little longer, so that no thin skin is left on either side.
 		var size: Vector3 = cut["size"]
-		var long: int = (Basis(_turn).inverse() * normal).abs().max_axis_index()
+		var long: int = (Basis(turned).inverse() * normal).abs().max_axis_index()
 		size[long] = minf(size[long] + 0.02, _rules["largest_m"])
 		cut["size"] = size
 	if hole.has("points"):
@@ -650,7 +837,7 @@ func _click_select() -> String:
 
 
 func _marks() -> Array[MeshInstance3D]:
-	return [_ghost, _side_mark, _mirror_mark, _box_mark, _chosen_mark, _cable_mark]
+	return [_ghost, _side_mark, _mirror_mark, _box_mark, _chosen_mark, _cable_mark, _grid_mark]
 
 
 # Which machine a cable would go to, or which cable is in view.
@@ -661,7 +848,7 @@ func _aim_cable() -> void:
 	var target: Dictionary = aimed_part()
 	problem = ""
 	_aimed_cable = 0
-	if not Parts.is_device(target):
+	if _cable_from == 0:
 		var reach: float = _rules["reach_m"]
 		if not _aim.is_empty():
 			reach = player.eye_position().distance_to(_aim["position"])
@@ -761,7 +948,39 @@ func _on_built(removed: Array, _added: Array) -> void:
 # --- What it looks like ---
 
 
+# A patch of grid lines around the ghost, lying on what the player looks at.
+func _show_grid() -> void:
+	_grid_mark.visible = grid > 0.0 and not plan.is_empty() and tool in [Tool.PLACE, Tool.PASTE, Tool.CUT]
+	if not _grid_mark.visible:
+		return
+	# Finer lines than this would only be a blur.
+	var step: float = maxf(grid, 0.25)
+	if _grid_shown != step:
+		_grid_shown = step
+		var surface: SurfaceTool = SurfaceTool.new()
+		surface.begin(Mesh.PRIMITIVE_LINES)
+		var reach: float = _rules["grid_shown_m"]
+		var count: int = roundi(reach / step)
+		for i: int in range(-count, count + 1):
+			for k: int in range(-count, count):
+				for ends: Array in [
+					[Vector2(i, k), Vector2(i, k + 1)], [Vector2(k, i), Vector2(k + 1, i)],
+				]:
+					for end: Vector2 in ends:
+						var fade: float = clampf(1.0 - end.length() / count, 0.0, 1.0)
+						surface.set_color(Color(1, 1, 1, fade))
+						surface.add_vertex(Vector3(end.x, 0.0, end.y) * step)
+		_grid_mark.mesh = surface.commit()
+	var up: Vector3 = _grid_frame[_grid_axis]
+	var side_way: Vector3 = _grid_frame[(_grid_axis + 1) % 3]
+	_grid_mark.basis = Basis(side_way, up, side_way.cross(up))
+	var surface_at: Vector3 = _aim["position"]
+	var toward: Vector3 = up * signf(up.dot(_aim["normal"]))
+	_grid_mark.position = _grid_at + up * (surface_at - _grid_at).dot(up) + toward * 0.03
+
+
 func _show_plan() -> void:
+	_show_grid()
 	_show_cable()
 	var is_cut: bool = tool == Tool.CUT and not plan.is_empty()
 	var ghosts: Array = [_shown_hole] if is_cut else plan
@@ -790,8 +1009,8 @@ func _show_plan() -> void:
 		(_side_mark.mesh as BoxMesh).size = mark
 		var offset: Vector3 = Vector3.ZERO
 		offset[side] = size[side] / 2.0 + 0.03
-		_side_mark.basis = Basis(_turn)
-		_side_mark.position = ghosts[0]["pos"] + Basis(_turn) * offset
+		_side_mark.basis = Basis(ghosts[0]["rot"])
+		_side_mark.position = ghosts[0]["pos"] + _side_mark.basis * offset
 	_mirror_mark.visible = is_mirrored()
 	if is_mirrored():
 		var axis: int = _mirror["axis"]

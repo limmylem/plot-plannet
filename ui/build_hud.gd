@@ -104,6 +104,7 @@ func _describe(tools: BuildTools) -> String:
 				Items.name_of(tools.draft["mat"]), Parts.rules()["finishes"][tools.draft["finish"]].to_lower(),
 			]
 	line += "     Grid: %s" % ("off" if tools.grid <= 0.0 else "%s m" % String.num(tools.grid, 2))
+	line += "     Turn: %s" % ("free" if tools.turn_step <= 0.0 else "%d°" % roundi(tools.turn_step))
 	if tools.is_mirrored():
 		line += "     Mirror on"
 	if _world.player.is_flying:

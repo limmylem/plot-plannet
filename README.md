@@ -68,7 +68,13 @@ To check the speed with 4,000 parts in one chunk, which takes about a minute, us
 ## Building
 
 Press **B**. The panel at the bottom lists every key. **P** opens shapes, materials and colours. On a
-Mac, Cmd works like Ctrl.
+Mac, Cmd works like Ctrl. Parts lock to a grid and to the parts beside them. **G** changes the grid.
+
+## Machines and power
+
+Make a workbench by hand (**Tab**), choose it and press the left mouse to place it. **E** uses a
+machine. **L** joins two machines with a power cable, which needs copper wire. A hand crank is the first
+source of power: hold **E** to turn it.
 
 ## Plots and money
 

@@ -447,6 +447,110 @@ func test_a_small_house_with_the_real_tools() -> void:
 	world.player.is_active = true
 
 
+# How far the outside of these parts reaches, together.
+func _outside(ids: Array) -> AABB:
+	var box: AABB = Parts.bounds(built.parts[ids[0]])
+	for id: int in ids:
+		box = box.merge(Parts.bounds(built.parts[id]))
+	return box
+
+
+# Four walls around a place on the open ground, aimed at a bit carelessly.
+func _click_room(middle: Vector3, turned: float, rng: RandomNumberGenerator) -> Array:
+	var before: Array = built.parts.keys()
+	for i: int in 4:
+		var way: Vector3 = Vector3.BACK.rotated(Vector3.UP, turned + i * PI / 2.0)
+		var at: Vector3 = middle + way * 1.95
+		if i > 0:
+			# Around the middle of where the first wall ended up.
+			var first: Vector3 = _outside([built.parts.keys()[before.size()]]).get_center()
+			at = first * Vector3(1, 0, 1) - Vector3(0, 0, 1.95) + way * 1.95
+		at += Vector3(rng.randf_range(-0.15, 0.15), 0, rng.randf_range(-0.15, 0.15))
+		at.y = world.gen.height_at(at.x, at.z)
+		assert_eq(_click(at), "", "wall %d" % i)
+		tools.turn(Vector3.UP, 90.0)
+	return built.parts.keys().filter(func(id: int) -> bool: return not before.has(id))
+
+
+func test_four_walls_always_make_a_perfect_box() -> void:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 4
+	for attempt: int in 12:
+		before_each()
+		tools.set_on(true)
+		tools.choose_shape("plate")
+		var middle: Vector3 = spot + Vector3(rng.randf_range(-2, 2), 0, rng.randf_range(-2, 2))
+		world.player.position = middle + Vector3(0, 6, 0.5)
+		var walls: Array = _click_room(middle, 0.0, rng)
+		assert_eq(walls.size(), 4)
+		var box: AABB = _outside(walls)
+		assert_almost_eq(box.size, Vector3(4, 3, 4), Vector3.ONE * 0.002, "attempt %d" % attempt)
+		for id: int in walls:
+			var wall: AABB = Parts.bounds(built.parts[id])
+			assert_almost_eq(wall.position.y, box.position.y, 0.001, "all stand level")
+			assert_eq(built.welds[id].size(), 2, "each holds on to the two beside it")
+			var turned: Basis = Basis(built.parts[id]["rot"])
+			assert_almost_eq(absf(turned.x[turned.x.abs().max_axis_index()]), 1.0, 0.000001)
+
+
+func test_a_room_at_an_angle_lines_up_too() -> void:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 5
+	tools.set_on(true)
+	tools.choose_shape("plate")
+	world.player.position = spot + Vector3(0, 6, 0.5)
+	# The first wall at 30 degrees. The rest should follow it by themselves.
+	tools.set_turn_step(15.0)
+	tools.turn(Vector3.UP, 30.0)
+	var way: Vector3 = Vector3.BACK.rotated(Vector3.UP, PI / 6.0)
+	assert_eq(_click(spot + way * 1.95), "")
+	tools.set_turn_step(90.0)
+	assert_eq(tools._turn, Quaternion.IDENTITY, "straight again")
+	for i: int in [1, 2, 3]:
+		tools.turn(Vector3.UP, 90.0)
+		assert_eq(_click(spot + way.rotated(Vector3.UP, i * PI / 2.0) * 1.95), "")
+	var frame: Basis = Basis(built.parts[built.parts.keys()[0]]["rot"])
+	var box: AABB = tools._box_in(frame, built.parts[built.parts.keys()[0]])
+	for id: int in built.parts:
+		assert_true(tools._is_lined_up(frame, Basis(built.parts[id]["rot"])))
+		box = box.merge(tools._box_in(frame, built.parts[id]))
+	assert_almost_eq(box.size, Vector3(4, 3, 4), Vector3.ONE * 0.002)
+
+
+func test_walls_on_a_floor_and_a_roof_line_up() -> void:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 8
+	tools.set_on(true)
+	tools.draft["size"] = Vector3(4, 0.25, 4)
+	world.player.position = spot + Vector3(0, 6, 0.5)
+	assert_eq(_click(spot), "")
+	var slab: AABB = Parts.bounds(built.parts.values()[0])
+	tools.choose_shape("plate")
+	for i: int in 4:
+		var way: Vector3 = Vector3.BACK.rotated(Vector3.UP, i * PI / 2.0)
+		var at: Vector3 = slab.get_center() + way * rng.randf_range(1.75, 1.95) + Vector3.UP * 0.125
+		assert_eq(_click(at), "", "wall %d" % i)
+		tools.turn(Vector3.UP, 90.0)
+	var box: AABB = _outside(built.parts.keys())
+	assert_almost_eq(box.position, slab.position, Vector3.ONE * 0.002)
+	assert_almost_eq(box.size, Vector3(4, 3.25, 4), Vector3.ONE * 0.002, "no wall sticks out or in")
+	tools.choose_shape("block")
+	tools.draft["size"] = Vector3(4, 0.25, 4)
+	assert_eq(_click(Vector3(slab.get_center().x + 0.1, box.end.y, box.position.z + 0.05)), "", "roof")
+	assert_eq(built.parts.size(), 6)
+
+
+func test_a_second_room_shares_the_corner_lines() -> void:
+	tools.set_on(true)
+	tools.choose_shape("plate")
+	world.player.position = spot + Vector3(2, 6, 1)
+	assert_eq(_click(spot), "")
+	var first: AABB = Parts.bounds(built.parts.values()[0])
+	assert_eq(_click(first.get_center() * Vector3(1, 0, 1) + Vector3(4.15, world.gen.height_at(spot.x + 4.15, spot.z), 0.13)), "")
+	var box: AABB = _outside(built.parts.keys())
+	assert_almost_eq(box.size, Vector3(8, 3, first.size.z), Vector3.ONE * 0.002, "one long straight wall")
+
+
 func test_snapping_lines_up_with_the_neighbour() -> void:
 	world.player.position = spot + Vector3(0, 1.0, 5)
 	tools.set_on(true)
@@ -456,7 +560,7 @@ func test_snapping_lines_up_with_the_neighbour() -> void:
 	var second: Dictionary = built.parts.values()[1]
 	assert_almost_eq(Vector3(second["pos"] - first["pos"]), Vector3(0, 1, 0), Vector3.ONE * 0.001)
 	tools.resize(1)
-	assert_almost_eq(float(tools.draft["size"].x), 1.25, 0.0001, "one grid step")
+	assert_almost_eq(float(tools.draft["size"].x), 1.0 + tools.grid, 0.0001, "one grid step")
 	for i: int in 100:
 		tools.resize(-1)
 	assert_almost_eq(float(tools.draft["size"].x), 0.05, 0.0001, "never smaller")

@@ -72,7 +72,7 @@ func refresh() -> void:
 	for step: float in Parts.rules()["turns_deg"]:
 		_add_choice(
 			turns, "%d°" % step if step > 0.0 else "Free", _tools.turn_step == step,
-			func() -> void: _tools.turn_step = step
+			_tools.set_turn_step.bind(step)
 		)
 
 	_clear(_look)

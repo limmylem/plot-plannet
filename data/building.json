@@ -24,12 +24,13 @@
   0.05,
   0
  ],
- "first_grid": 2,
- "turns_deg": [
-  15,
-  1,
-  0
- ],
+ "first_grid": 1,
+ "magnet_m": 0.5,
+ "edge_pull": 0.35,
+ "thin_m": 0.3,
+ "level_m": 1.5,
+ "grid_shown_m": 4,
+ "turns_deg": [90, 45, 15, 1, 0],
  "free_turn_deg_per_s": 60,
  "turn_repeat_s": 0.12,
  "section_m": 16,

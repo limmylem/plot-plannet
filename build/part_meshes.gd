@@ -24,7 +24,11 @@ static func join(parts: Array, origin: Vector3) -> Array[Array]:
 			var shape: PartShape = PartShape.of(part)
 			var turn: Basis = Basis(part["rot"])
 			var count: int = shape.look.size()
-			points.append_array(Transform3D(turn, part["pos"] - origin) * shape.look)
+			# Where walls share a corner, their sides are exactly level and would
+			# flicker. So each is drawn a hair larger than the next, up to 1 mm.
+			var extra: float = 0.0005 * (int(part.get("id", 0)) % 5)
+			var stretch: Basis = Basis.from_scale(Vector3.ONE + Vector3.ONE * extra / Vector3(part["size"]))
+			points.append_array(Transform3D(turn * stretch, part["pos"] - origin) * shape.look)
 			normals.append_array(Transform3D(turn, Vector3.ZERO) * shape.look_normals)
 			grain.append_array(shape.look_grain)
 			if not shape.look_colors.is_empty():

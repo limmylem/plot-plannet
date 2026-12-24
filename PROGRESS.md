@@ -191,11 +191,14 @@ The owner confirmed that it works.
 - An owner who sends a tenant away pays back that day's rent.
 - Nobody can dig within 11 m of a trading post.
 
-## Milestone 5: Free building — built, needs the owner's check
+## Milestone 5: Free building — done
+
+The owner confirmed that it works, then asked for parts to lock together better. That is done under
+Milestone 6, below.
 
 | Done when | Status |
 | --- | --- |
-| A new player can build a small house within 15 minutes | **Needs a person.** A test builds a floor, four walls, a doorway and a roof with the real tools in 7 clicks |
+| A new player can build a small house within 15 minutes | The owner says it works, but no time was noted. A test builds a floor, four walls, a doorway and a roof with the real tools in 7 clicks |
 | 4,000 parts in a chunk still runs at 60 FPS | **Needs a real graphics card.** Run `--build-test`. Without drawing, it runs at 145 FPS, and a change in a full chunk takes the host 8 ms |
 | Materials used and returned always match | Passes, also over 100 random edits, falling, undo and co-op |
 | 100 undos and redos leave the build unchanged | Passes. Parts, welds and materials are exactly the same |
@@ -203,7 +206,7 @@ The owner confirmed that it works.
 ### What works
 
 - 13 basic shapes, plus outlines you draw yourself and pull or spin. 5 cm to 8 m per side.
-- Place, remove, resize, turn (15°, 1° or freely), snap, mirror, select, copy, paste, undo, redo,
+- Place, remove, resize, turn (90° to start with, or 45°, 15°, 1° or freely), snap, mirror, select, copy, paste, undo, redo,
   paint, change material, and cut holes with any shape.
 - 1 m³ costs 20 units. Removing gives everything back, and so does cutting a hole.
 - Parts that touch are welded. Whatever loses its connection to the ground falls as one piece, also
@@ -244,4 +247,68 @@ The owner confirmed that it works.
   building window in build mode, and density of each material (`data/materials.json`).
 - Ctrl doesn't crouch in build mode, because it's also used to copy and undo.
 
-## Next: Milestone 6
+## Milestone 6: Crafting and power — built, needs the owner's check
+
+| Done when | Status |
+| --- | --- |
+| Every recipe can be reached from an empty start (test this with code) | Passes. A test starts with nothing and works out what can be gathered, dug and made until every recipe, material and machine is reached |
+| Power made always equals power used plus stored and wasted | Passes, over 3,000 steps in a network that keeps changing, and for 5,000 random mixes of power |
+
+### Locking parts together (asked for by the owner)
+
+- Turning goes in steps of 90° to start with, and is exact. P has 45°, 15°, 1° and free.
+- What you place lines up with the part beside it: edges level, walls flush at the outside of a
+  corner, and bottoms at the same height, also on uneven ground.
+- It also takes over the angle of that part, so a room at 30° closes as neatly as a straight one.
+- White lines show the grid where you look. The grid starts at 0.5 m; G changes it or turns it off.
+- Tested with 12 rooms of four walls, aimed at carelessly on open ground. Every one is exactly
+  4 × 4 m on the outside.
+
+### What works
+
+- Six stations: workbench, furnace, machine workshop, arc furnace, refinery and electronics lab,
+  besides your hands. They work through a queue, also while you're away, but only while the world is
+  open. A bigger closed room makes them up to 25% faster.
+- New materials: brick, glass, rubber, steel, oil, plastic and silicon. Rubber comes from the tall
+  kapok trees in the jungle, oil from a pump on a dark puddle in a desert or swamp.
+- Iron and steel tools. They work faster, iron picks dig tier 2 ore and steel picks tier 3.
+- Power from a hand crank, coal, sun, wind and water. Batteries. L joins machines with a cable, which
+  costs 1 copper wire per metre, up to 20 m.
+- Doors, lamps, campfires, and chests for 1,200 units and 24 kinds of item.
+- Machines are parts: they can be resized, turned, copied, undone, and they fall.
+- Machines say what's wrong, like "No power. It needs 200 W".
+- Shift + E on a door lets everyone use it. On other machines it lets your helpers use them.
+- Worlds from earlier milestones still open. They are upgraded to save format 5.
+
+### Known limits
+
+- A machine has to be emptied before it can be removed.
+- Removing a battery loses the energy in it. Removing a generator loses the coal that's burning.
+- Water wheels only work in the sea, because there are no rivers.
+- Wheels, axles, processors, screens and antennas can be made, but do nothing until later
+  milestones. Aluminium, titanium and uranium have no recipes yet either.
+- The design bench (Milestone 8), fabricator and quantum forge aren't built, because what they make
+  belongs to later milestones.
+- Cables hang through walls and other things.
+- At most 24 lamps and fires near you give real light at once.
+- The Windows and Mac builds were exported but not run.
+
+### How to test it yourself
+
+1. Press B, then 2, and put four walls around you. Press R before each next one.
+2. Make a workbench by hand (Tab). Choose it in a quick slot, press the left mouse to start placing
+   and again to place it. Press E to use it.
+3. Make an iron pick, a furnace, a hand crank and a machine workshop.
+4. Make copper wire. Press L, click the crank and then the workshop. Hold E on the crank.
+5. Make a lamp and a door, and light up your room at night.
+
+### Decisions
+
+- Not in the plan, so chosen here: the arc furnace and refinery as stations, and the hand crank as
+  the first source of power. Without it the machine workshop, which makes the other generators, could
+  never start.
+- Free power is used first, then batteries, and coal only burns for what's still missing.
+- With too little power, everything runs slower by the same share.
+- All the numbers are in `data/items.json`, `data/recipes.json` and `data/power.json`.
+
+## Next: Milestone 7

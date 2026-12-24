@@ -9,3 +9,5 @@ Things that aren't in the current milestone. Nothing here gets built until it's 
 - Paint pictures on the faces of parts.
 - Weld a fallen piece back onto a build.
 - A key to paint a part with the look of the one you copied.
+- Repair, wear and sounds for machines.
+- Digital chests that share their storage (planned for later, tier 3).

@@ -268,7 +268,7 @@
     "door": {
       "name": "Door", "stack": 10, "device": {"kind": "door", "size": [1, 2, 0.1], "mass": 22, "smallest": 0.5, "largest": 2.5},
       "model": [
-        {"shape": "box", "size": [1, 2, 0.06], "at": [0, 0, 0], "color": "#A8794B"},
+        {"shape": "box", "size": [0.98, 1.98, 0.06], "at": [0, 0, 0], "color": "#A8794B"},
         {"shape": "box", "size": [0.12, 2, 0.1], "at": [-0.44, 0, 0], "color": "#6E4B2E"},
         {"shape": "box", "size": [0.12, 2, 0.1], "at": [0.44, 0, 0], "color": "#6E4B2E"},
         {"shape": "box", "size": [0.8, 0.14, 0.1], "at": [0, 0.9, 0], "color": "#6E4B2E"},
