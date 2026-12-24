@@ -32,6 +32,7 @@ func _physics_process(_delta: float) -> void:
 		return
 	for number: int in _bodies:
 		var body: LooseBuild = _bodies[number]
+		body.note_step()
 		if body.sleeping and not body.freeze:
 			continue
 		if body.is_running:
@@ -55,7 +56,11 @@ func _physics_process(_delta: float) -> void:
 
 
 func _process(delta: float) -> void:
-	if _world == null or _world.host != null:
+	if _world == null:
+		return
+	if _world.host != null:
+		for body: LooseBuild in _bodies.values():
+			body.show_between(Engine.get_physics_interpolation_fraction())
 		return
 	var now_ms: float = Time.get_ticks_usec() / 1000000.0
 	for number: int in _bodies:
@@ -120,11 +125,12 @@ func take_running(stopped: Dictionary) -> Dictionary:
 
 
 ## Where a part is shown now, also while it moves. Transform3D.IDENTITY if it's gone.
+## Where a part is on the screen.
 func place_of(id: int) -> Transform3D:
 	if _state.parts.has(id):
 		return Parts.place_of(_state.parts[id])
 	var body: LooseBuild = body_of(_state.loose_with(id))
-	return body.move_now() * Parts.place_of(_state.part_built(id)) if body != null else Transform3D.IDENTITY
+	return body.shown_now() * Parts.place_of(_state.part_built(id)) if body != null else Transform3D.IDENTITY
 
 
 func body_of(number: int) -> LooseBuild:

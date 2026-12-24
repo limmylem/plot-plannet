@@ -99,7 +99,7 @@ static func builds_fingerprint(world: GameWorld) -> String:
 	for id: int in builds.devices:
 		# Without what changes all the time.
 		var data: Dictionary = builds.devices[id].to_data()
-		for key: String in ["power", "network", "wound", "progress"]:
+		for key: String in ["power", "network", "wound", "progress", "value"]:
 			data.erase(key)
 		lines.append("%d %s" % [id, var_to_str(data)])
 	for number: int in builds.cables:

@@ -11,3 +11,7 @@ Things that aren't in the current milestone. Nothing here gets built until it's 
 - A key to paint a part with the look of the one you copied.
 - Repair, wear and sounds for machines.
 - Digital chests that share their storage (planned for later, tier 3).
+- Propellers, thrusters, touch screens, remotes, item arms and sorters.
+- Weigh down or tie loads to a vehicle.
+- Change something while it moves.
+- Ask which place to go to on a map in creative mode.

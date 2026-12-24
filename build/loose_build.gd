@@ -11,6 +11,12 @@ var parts: Array = []
 var is_running: bool = false
 
 var _pivot: Vector3
+## What shows it. Things that move along with it on the screen belong in here.
+var model: MeshInstance3D = MeshInstance3D.new()
+# Where it was after the last two physics steps. The screen shows it in between,
+# because screens and physics are rarely exactly in step.
+var _steps: Array[Transform3D] = []
+var _shown: Transform3D
 
 
 func setup(section: Dictionary) -> void:
@@ -41,7 +47,6 @@ func setup(section: Dictionary) -> void:
 	angular_damp = 0.6
 	freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
 	freeze = true
-	var model: MeshInstance3D = MeshInstance3D.new()
 	# What runs has doors, lamps and wheels that MachineView shows by themselves.
 	var joined: Array = parts
 	if is_running:
@@ -64,6 +69,32 @@ func pivot() -> Vector3:
 
 func show_at(move: Transform3D) -> void:
 	transform = move * Transform3D(Basis.IDENTITY, _pivot)
+	_steps.clear()
+
+
+## Remembers where this physics step put it.
+func note_step() -> void:
+	if _steps.size() > 1 and _steps[1].is_equal_approx(_steps[0]) and _steps[1].is_equal_approx(transform):
+		return
+	_steps.append(transform)
+	if _steps.size() > 2:
+		_steps.pop_front()
+
+
+## Shows it this far between the last two physics steps.
+func show_between(share: float) -> void:
+	if _steps.size() < 2:
+		model.transform = Transform3D.IDENTITY
+		return
+	_shown = _steps[0].interpolate_with(_steps[1], share)
+	model.transform = transform.affine_inverse() * _shown
+
+
+## The same as move_now, but for where it's on the screen.
+func shown_now() -> Transform3D:
+	if _steps.size() < 2:
+		return move_now()
+	return _shown.orthonormalized() * Transform3D(Basis.IDENTITY, -_pivot)
 
 
 ## How the parts have moved since they were built.

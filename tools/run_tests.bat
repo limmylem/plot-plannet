@@ -19,6 +19,8 @@ type "%LOG%"
 rem Two real copies of the game, playing together.
 "%GODOT%" --headless -- --coop-test
 if errorlevel 1 exit /b 1
+"%GODOT%" --headless -- --ride-test
+if errorlevel 1 exit /b 1
 exit /b 0
 
 :failed

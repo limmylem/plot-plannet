@@ -569,6 +569,29 @@ func test_snapping_lines_up_with_the_neighbour() -> void:
 	assert_almost_eq(float(tools.draft["size"].x), 8.0, 0.0001, "never bigger")
 
 
+func test_what_a_joint_moves_is_centred_on_it() -> void:
+	bag.add("vehicle_stand", 1)
+	bag.add("wheel", 4)
+	bag.add("seat", 1)
+	tools.set_on(true)
+	tools.choose_machine("vehicle_stand")
+	assert_eq(_click(spot), "")
+	var stand: int = built.parts.keys()[0]
+	var middle: Vector3 = built.parts[stand]["pos"]
+	var top: Vector3 = middle + Vector3.UP * Vector3(built.parts[stand]["size"]).y * 0.5
+	tools.choose_shape("block")
+	tools.choose_material("wood")
+	tools.draft["size"] = Vector3(1, 0.25, 2)
+	assert_eq(_click(top + Vector3(0.1, 0, 0.12)), "")
+	var floor_id: int = built.parts.keys()[-1]
+	var floor_at: Vector3 = built.parts[floor_id]["pos"]
+	assert_eq(int(built.parts[floor_id]["on"]), stand)
+	assert_almost_eq(Vector2(floor_at.x, floor_at.z), Vector2(middle.x, middle.z), Vector2.ONE * 0.001)
+	tools.choose_machine("seat")
+	assert_eq(_click(floor_at + Vector3(0.06, 0.125, 0.3)), "")
+	assert_almost_eq(Vector3(built.parts[built.parts.keys()[-1]]["pos"]).x, floor_at.x, 0.001, "a seat in the middle")
+
+
 func test_mirror_select_copy_and_paste() -> void:
 	world.player.position = spot + Vector3(0, 1.5, 6)
 	tools.set_on(true)

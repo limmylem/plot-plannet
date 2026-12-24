@@ -249,6 +249,8 @@ Milestone 6, below.
 
 ## Milestone 6: Crafting and power — done
 
+The owner confirmed that it works.
+
 ### 0.6.1: a crash fixed
 
 The game closed when build mode asked about a fallen part that was already gone, for example after
@@ -317,4 +319,60 @@ on purpose in exported Linux builds of both, and 0.6.1 survives it. A test cover
 - With too little power, everything runs slower by the same share.
 - All the numbers are in `data/items.json`, `data/recipes.json` and `data/power.json`.
 
-## Next: Milestone 7
+## Milestone 7: Things that move — built, waiting for the owner to play it
+
+| Done when | Status |
+| --- | --- |
+| A player can build a drivable kart, a lift and a secret door | Passes. A kart was also built and driven with only simulated keys and mouse. N, "Kart", "Lift" or "Secret door" puts one in front of you |
+| Two players in one vehicle both see smooth movement | Passes with two copies on one computer, `--ride-test`. Each drives once and every frame's speed is compared with the frames around it: none jumped. **Not tested over a real network** |
+| A looped wire never freezes the game | Passes. A loop takes one step per update, 20 times a second. 1,000 logic parts in one loop take about 7 ms per update |
+
+### What works
+
+- Joints: hinge, slider, piston, motor, axle, ball joint, spring, rope and vehicle stand. The orange
+  side moves, and what you build on it moves along. What a joint moves is centred on it.
+- E on a joint lets it move, and E again puts everything back exactly where it was built.
+- Wheels, seats and steering wheels. The seat closest to a steering wheel drives; others are for
+  passengers. A stand with a power cable charges the vehicle on it.
+- Signal wires: press L twice. Levers, buttons, keypads with a code, nine kinds of sensor, and logic
+  parts (and, or, not, compare, add, multiply, random, counter, timer, memory, switch).
+- Signals run motors, pistons, sliders, wheels, doors, lamps, pumps and coal generators.
+- Conveyors carry people and things, empty the chest they start at and fill the one they lead to.
+- Worlds from earlier milestones still open. They are upgraded to save format 6.
+
+### Creative mode (asked for by the owner)
+
+- Choose it for a new world in the menu, or press N in any world. Only the host turns it on or off.
+- Free building, every machine in the building window, any item, money, digging with your hands,
+  flying anywhere with F (Shift is faster), time of day, places to go, and free power.
+- Everything else follows the normal rules. Turning it off keeps what you took and built.
+
+### Known limits
+
+- Something that moves can't be changed. Press E on its joint first, to put it back.
+- What hangs from a joint passes through what stands around it, so that doors always fit. It does
+  bump into loose things and pushes players.
+- Friends who stand on something fast, instead of sitting, can be put back by the host.
+- At most 40 things can move at once, and joints on joints go 8 deep.
+- The Windows and Mac builds were exported but not run.
+
+### How to test it yourself
+
+1. Make a new world with creative mode on. Press N and choose Kart. Press E on the seat. Drive with
+   W A S D, brake with Space, get out with E.
+2. Press N and choose Lift. Stand on it and press E on the lever.
+3. Press N and choose Secret door. The code is 1234. Stay close: it closes when nobody is near.
+4. Build your own kart: B, then a vehicle stand, a floor on its orange side, wheels on the sides,
+   a seat, a steering wheel in front of it, and a battery. Press E on the stand.
+5. Join a friend and drive together, or run the game with `-- --ride-test`.
+
+### Decisions
+
+- Everything that hangs from one joint is worked out by the host. Friends get its place 20 times a
+  second and see it 0.12 seconds late, which is what makes it smooth.
+- The host shows moving things between two physics steps, so that they're smooth on every screen.
+- The machines of one vehicle share power without cables.
+- Not in the plan, so chosen here: the vehicle stand, and that things go back when you press E again.
+- Numbers are in `data/moving.json`, `data/items.json` and `data/power.json`.
+
+## Next: Milestone 8

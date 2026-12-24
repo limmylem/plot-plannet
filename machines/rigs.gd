@@ -48,6 +48,8 @@ class Rig:
 	var wheels: Array[Wheel] = []
 	## Seats that steer, because a steering wheel is close by.
 	var driver_seats: Array[int] = []
+	## Steering wheel to the seat behind it.
+	var seat_behind: Dictionary[int, int] = {}
 	var mass: float = 0.0
 	var is_vehicle: bool = false
 	var is_ready: bool = false
@@ -169,12 +171,20 @@ func _build(root: int) -> void:
 				"seat":
 					seats.append([part["id"], body, part["pos"]])
 				"steering":
-					steering_wheels.append([body, part["pos"]])
-	for seat: Array in seats:
-		for control: Array in steering_wheels:
-			if control[0] == seat[1] and Vector3(control[1]).distance_to(seat[2]) < float(_data["controls_within_m"]):
-				rig.driver_seats.append(seat[0])
-				break
+					steering_wheels.append([body, part["pos"], part["id"]])
+	# Only the seat closest to a steering wheel steers. The others are for passengers.
+	for control: Array in steering_wheels:
+		var closest: int = 0
+		var nearest: float = _data["controls_within_m"]
+		for seat: Array in seats:
+			var away: float = Vector3(control[1]).distance_to(seat[2])
+			if control[0] == seat[1] and away < nearest - 0.001:
+				nearest = away
+				closest = seat[0]
+		if closest > 0:
+			rig.seat_behind[control[2]] = closest
+			if closest not in rig.driver_seats:
+				rig.driver_seats.append(closest)
 	for body: LooseBuild in rig.bodies:
 		for other: LooseBuild in rig.bodies:
 			if body != other:
@@ -399,6 +409,12 @@ func _wake(link: Link) -> void:
 
 
 ## The joint that a device is, if it runs now.
+## The seat that this steering wheel is for, or 0.
+func seat_behind(id: int) -> int:
+	var root: int = _state.root_of(id)
+	return rigs[root].seat_behind.get(id, 0) if rigs.has(root) else 0
+
+
 func link_of(id: int) -> Link:
 	var root: int = _state.root_of(id)
 	if rigs.has(root):
@@ -419,6 +435,7 @@ func _run_wheels(rig: Rig, delta: float) -> void:
 		if rider.seat in rig.driver_seats:
 			driver = rider
 			seat = rider.seat
+			break
 	var forward: Vector3 = Vector3.FORWARD
 	if seat > 0:
 		forward = Basis(_state.part_now(seat)["rot"]) * Vector3.FORWARD

@@ -8,6 +8,8 @@ const WALK_TEST_ARG: String = "--walk-test"
 const BUILD_TEST_ARG: String = "--build-test"
 const COOP_TEST_ARG: String = "--coop-test"
 const COOP_BOT_ARG: String = "--coop-bot="
+const RIDE_TEST_ARG: String = "--ride-test"
+const RIDE_BOT_ARG: String = "--ride-bot"
 const SMOKE_FRAMES: int = 30
 const SMOKE_SECONDS: float = 60.0
 const SMOKE_SEED: int = 42
@@ -44,6 +46,10 @@ func _ready() -> void:
 			add_child.call_deferred(BuildTest.new())
 		elif argument == COOP_TEST_ARG:
 			add_child.call_deferred(CoopTest.new())
+		elif argument in [RIDE_TEST_ARG, RIDE_BOT_ARG]:
+			var ride: RideTest = RideTest.new()
+			ride.is_bot = argument == RIDE_BOT_ARG
+			add_child.call_deferred(ride)
 		elif argument.begins_with(COOP_BOT_ARG):
 			var bot: CoopBot = CoopBot.new()
 			bot.visit = argument.trim_prefix(COOP_BOT_ARG).to_int()

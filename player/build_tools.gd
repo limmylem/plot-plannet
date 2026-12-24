@@ -562,9 +562,18 @@ func _spot_for(parts: Array[Dictionary], target: Dictionary, guide: Dictionary) 
 	var near: Array[AABB] = []
 	if tool != Tool.CUT:
 		near = _boxes_beside(frame, AABB(from, size), guide)
+	# What a joint moves is lined up with the middle of the joint, so that karts and
+	# doors are never lopsided. Machines also like the middle of what they're on.
+	var middle: Vector3 = Vector3.INF
+	if not guide.is_empty() and tool != Tool.CUT:
+		if Parts.is_joint(guide):
+			origin = _box_in(frame, guide).get_center() - size * 0.5
+			near.erase(_box_in(frame, guide))
+		elif parts.size() == 1 and Parts.is_device(parts[0]):
+			middle = _box_in(frame, guide).get_center() - size * 0.5
 	for i: int in 3:
 		if i != axis:
-			from[i] = _lock(from[i], size, i, origin[i], near)
+			from[i] = _lock(from[i], size, i, origin[i], near, middle[i])
 	if not is_flat:
 		# On a slope, follow the surface to the new place.
 		from[axis] -= (from - wanted).dot(local_normal) / local_normal[axis]
@@ -576,11 +585,16 @@ func _spot_for(parts: Array[Dictionary], target: Dictionary, guide: Dictionary) 
 
 # The best place for one side of something this long: on a grid line, or level
 # with an edge of a part beside it, whichever is nearest. Edges count for more.
-func _lock(from: float, whole: Vector3, axis: int, origin: float, near: Array[AABB]) -> float:
+func _lock(
+	from: float, whole: Vector3, axis: int, origin: float, near: Array[AABB], middle: float = INF
+) -> float:
 	var size: float = whole[axis]
 	var magnet: float = minf(_rules["magnet_m"], maxf(grid, 0.1))
 	var best: float = snappedf(from - origin, grid) + origin
 	var best_cost: float = absf(best - from) + _notch(best, whole, axis, near)
+	if absf(middle - from) <= magnet and absf(middle - from) * float(_rules["edge_pull"]) < best_cost:
+		best = middle
+		best_cost = absf(middle - from) * float(_rules["edge_pull"])
 	for box: AABB in near:
 		for spot: float in [
 			box.position[axis], box.end[axis] - size, box.end[axis], box.position[axis] - size,
@@ -642,7 +656,8 @@ func _boxes_beside(frame: Basis, area: AABB, guide: Dictionary) -> Array[AABB]:
 	area.size.y += 2.0 * float(_rules["level_m"])
 	for id: int in _world.state.builds.parts_in(Transform3D(frame, Vector3.ZERO) * area):
 		var part: Dictionary = _world.state.builds.parts[id]
-		if not _is_lined_up(frame, Basis(part["rot"])):
+		# A kart lines up with itself, not with the stand it's on.
+		if id == int(guide.get("on", 0)) or not _is_lined_up(frame, Basis(part["rot"])):
 			continue
 		var box: AABB = _box_in(frame, part)
 		if box.get_longest_axis_size() >= 0.5 and box.intersects(area):
@@ -809,9 +824,9 @@ func _check_plan() -> void:
 		if not problem.is_empty():
 			return
 	var bag: Inventory = _world.state.player(GameWorld.LOCAL_PLAYER).inventory
-	var costs: Dictionary[String, int] = {} if _world.state.is_creative else plan_costs()
+	var costs: Dictionary[String, int] = plan_costs()
 	for id: String in costs:
-		if tool != Tool.CUT and bag.count_of(id) < costs[id]:
+		if tool != Tool.CUT and not _world.state.is_creative and bag.count_of(id) < costs[id]:
 			problem = BuildHost.NO_MATERIALS % [costs[id] - bag.count_of(id), Items.name_of(id).to_lower()]
 			return
 	if tool == Tool.PLACE or tool == Tool.PASTE:

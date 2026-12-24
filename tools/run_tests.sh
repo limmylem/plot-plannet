@@ -25,14 +25,14 @@ for file in $(find tests -name "test_*.gd" | sort); do
 	esac
 done
 
-# Two real copies of the game, playing together, and then everything else.
+# Two real copies of the game, playing together and in one kart, and then everything else.
 code=0
 run() {
 	local name="$1"
 	shift
 	"$GODOT" --headless "$@" >"$LOGS/$name.log" 2>&1 || touch "$LOGS/failed"
 }
-run coop -- --coop-test &
+{ run coop -- --coop-test; run ride -- --ride-test; } &
 number=0
 for group in $SLOW "${quick#,}"; do
 	while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do sleep 0.2; done

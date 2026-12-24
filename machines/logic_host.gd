@@ -46,9 +46,11 @@ static func number(value: Variant) -> float:
 
 ## What comes into a machine, or this if no wire goes there.
 func input_of(id: int, port: String, otherwise: Variant) -> Variant:
-	if not has_input(id, port):
+	var ports: Dictionary = _into.get(id, {})
+	if not ports.has(port):
 		return otherwise
-	return _builds.devices[_into[id][port]].value
+	var from: Device = _builds.devices.get(ports[port])
+	return from.value if from != null else otherwise
 
 
 func has_input(id: int, port: String) -> bool:
@@ -123,8 +125,13 @@ static func order(into: Dictionary[int, Dictionary]) -> Array[int]:
 func _say(device: Device, value: Variant) -> void:
 	if typeof(value) == typeof(device.value) and value == device.value:
 		return
+	var is_same_look: bool = truth(value) == truth(device.value)
 	device.value = value
-	_builds.device_changed.emit(device.id)
+	# A number that keeps counting doesn't have to be drawn again each time.
+	if is_same_look:
+		_builds.value_changed.emit(device.id)
+	else:
+		_builds.device_changed.emit(device.id)
 
 
 func _work_out(device: Device, seconds: float) -> Variant:
@@ -152,11 +159,8 @@ func _driven(device: Device) -> float:
 	for rider: RigHost.Rider in _world.host.rigs.riders.values():
 		if rider.seat == device.id:
 			return rider.throttle
-		if device.kind() == "steering" and _builds.root_of(rider.seat) == _builds.root_of(device.id):
-			var seat: Dictionary = _builds.part_now(rider.seat)
-			var own: Dictionary = _builds.part_now(device.id)
-			if not seat.is_empty() and Vector3(seat["pos"]).distance_to(own["pos"]) < float(Parts.moving()["controls_within_m"]):
-				return rider.steer
+		if device.kind() == "steering" and _world.builds.rigs.seat_behind(device.id) == rider.seat:
+			return rider.steer
 	return 0.0
 
 

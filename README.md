@@ -76,6 +76,17 @@ Make a workbench by hand (**Tab**), choose it and press the left mouse to place 
 machine. **L** joins two machines with a power cable, which needs copper wire. A hand crank is the first
 source of power: hold **E** to turn it.
 
+## Things that move
+
+Build on the orange side of a joint, a motor or a vehicle stand, then press **E** on it to let it move,
+and again to put it back. Press **L** twice for signal wires, from a lever, button, keypad, sensor or
+logic part to what it should run. **Q** chooses the input. **E** on a seat sits down.
+
+## Creative mode
+
+Press **N** to turn it on, or choose it for a new world. It has every item, free building, flying with
+**F**, the time of day, places to go, and a ready-made kart, lift and secret door.
+
 ## Plots and money
 
 Press **P** to see the plot you stand on, take your free one, and set what others may do there. Look
@@ -87,7 +98,8 @@ Everyone needs the same version. The host chooses **Friends can join my world: Y
 world. The address to share is shown in the chat. Friends type it under **Friend's address** and
 choose **Join**. Allow the game through the firewall if the computer asks.
 
-To check co-op on one computer, run the game with `--coop-test`. On Windows:
+To check co-op on one computer, run the game with `--coop-test`, or `--ride-test` for two players in one
+kart. On Windows:
 
 ```bat
 PlotPlanet.exe -- --coop-test

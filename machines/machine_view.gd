@@ -333,7 +333,7 @@ func _show_running(number: int) -> void:
 			node.visibility_range_end = Parts.rules()["shown_m"]
 			_places[id] = Transform3D(Basis.IDENTITY, -body.pivot()) * Parts.place_of(part)
 			node.transform = _places[id]
-			body.add_child(node)
+			body.model.add_child(node)
 			_live[id] = node
 			_on_loose[number].append(id)
 			_refresh_live(id, true)
@@ -349,7 +349,7 @@ func _show_heads() -> void:
 			if body != null and _builds.devices.has(id) and _builds.devices[id].joint() != "stand":
 				wanted[id] = body
 	for id: int in _heads.keys():
-		if not wanted.has(id) or not is_instance_valid(_heads[id]) or _heads[id].get_parent() != wanted[id]:
+		if not wanted.has(id) or not is_instance_valid(_heads[id]) or _heads[id].get_parent() != wanted[id].model:
 			if is_instance_valid(_heads[id]):
 				_heads[id].queue_free()
 			_heads.erase(id)
@@ -365,7 +365,7 @@ func _show_heads() -> void:
 		_heads[id] = MeshInstance3D.new()
 		_heads[id].mesh = _mesh_for(part, true, "head")
 		_heads[id].transform = Transform3D(Basis.IDENTITY, -wanted[id].pivot()) * Parts.place_of(part)
-		wanted[id].add_child(_heads[id])
+		wanted[id].model.add_child(_heads[id])
 		var middle: ArrayMesh = _mesh_for(part, true, "stretch")
 		if middle != null:
 			_stretched[id] = MeshInstance3D.new()

@@ -9,6 +9,8 @@ signal changed(removed: Array, added: Array)
 signal loose_changed(number: int)
 ## A machine appeared, changed what it does, or is gone.
 signal device_changed(id: int)
+## What a machine says changed, but it still looks and works the same.
+signal value_changed(id: int)
 signal cable_changed(number: int)
 
 var parts: Dictionary[int, Dictionary] = {}

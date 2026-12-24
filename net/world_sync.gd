@@ -31,6 +31,7 @@ func setup(world: GameWorld) -> void:
 		state.builds.changed.connect(_on_built)
 		state.builds.loose_changed.connect(_on_loose_changed)
 		state.builds.device_changed.connect(func(id: int) -> void: _changed_devices[id] = true)
+		state.builds.value_changed.connect(func(id: int) -> void: _changed_devices[id] = true)
 		state.builds.cable_changed.connect(_on_cable_changed)
 		state.creative_changed.connect(func() -> void:
 			Net.tell_all("creative", [state.is_creative, state.has_free_power]))
