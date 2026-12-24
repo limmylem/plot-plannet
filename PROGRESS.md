@@ -319,7 +319,9 @@ on purpose in exported Linux builds of both, and 0.6.1 survives it. A test cover
 - With too little power, everything runs slower by the same share.
 - All the numbers are in `data/items.json`, `data/recipes.json` and `data/power.json`.
 
-## Milestone 7: Things that move — built, waiting for the owner to play it
+## Milestone 7: Things that move — done
+
+The owner confirmed that it works.
 
 | Done when | Status |
 | --- | --- |
@@ -375,4 +377,57 @@ on purpose in exported Linux builds of both, and 0.6.1 survives it. A test cover
 - Not in the plan, so chosen here: the vehicle stand, and that things go back when you press E again.
 - Numbers are in `data/moving.json`, `data/items.json` and `data/power.json`.
 
-## Next: Milestone 8
+## Milestone 8: Custom items and blueprints — built, waiting for the owner to play it
+
+| Done when | Status |
+| --- | --- |
+| A sword, drill, chair and backpack can all be designed and used | Passes. All four are built on a bench, made and used in tests |
+| Saving and placing a blueprint gives an identical build | Passes. The secret door, with its cables, wires, settings and moving wall, comes out the same after being turned a quarter |
+| Broken or huge blueprint files are refused without a crash | Passes for 36 kinds of bad content, 300 randomly damaged files, too many parts and too many bytes |
+
+### What works
+
+- A design bench, made at a workbench. Build on top of it in building mode, where steps are 5 cm. Its
+  window (E) says what the parts become and how good that is, and makes the item.
+- Swords and other cutters chop trees, drills dig with energy from cells, chairs can be placed and sat
+  on, and bags give more room when worn. Friends see all of them.
+- Things made at the bench wear out and drills run empty. The bench mends and charges them.
+- Blueprints (K): save what's selected, place it as a ghost, put in materials with E, and it builds
+  itself. What wasn't used comes back when it's stopped with Shift + E.
+- Selling copies for a price, with the creator's name on them forever, and a lock against selling on.
+- `.plotbp` files to send to friends.
+- Pictures of 256 × 256 pixels on any flat side: brush, line, fill, text and eraser.
+- Creative mode gives a ready-made sword, drill, chair and backpack.
+- Older saves open. The save format is now 7.
+
+### Known limits
+
+- A sword's or hammer's damage is only shown. Barrels and triggers wait for fights too.
+- The lock stops selling and sharing a design. It can't stop someone who has built it from selecting
+  the parts and saving them as their own.
+- The Windows and Mac builds were exported but not run.
+- Codes of keypads are never in a blueprint, so a new one has to be set.
+- Running machines have to be put back before they can be saved.
+- A blueprint from a file has only its creator's name, so its creator counts as a stranger too.
+- To sell a painting, paint a part, make it into an item on the bench, and offer its design.
+
+### How to test it yourself
+
+1. Turn on creative mode (N) and take the four ready-made items. Chop a tree, dig, sit down, and wear
+   the backpack by clicking it and then the place under "On your back" (Tab).
+2. Take a design bench, place it, and press B. Build something on it with the shapes under "Parts of
+   items" (P). Press B, look at the bench and press E to make it.
+3. Build a small house. Press X, click its parts, press K and save it. Choose "Place it".
+4. Turn creative mode off, place it again, and bring materials to it with E.
+5. In building mode choose Picture (P) and click a wall.
+6. Save a blueprint as a file, delete it, and open the file again.
+
+### Decisions
+
+- An item's or blueprint's id comes from everything in it, so it can never change afterwards and all
+  computers agree on it. A new version of a design is a new one.
+- Blueprints that are being built belong to the host's world and follow the same rules as building by
+  hand, part by part.
+- A buyer also gets the designs of the items in a blueprint, or they could never finish it.
+
+## Next: Milestone 9

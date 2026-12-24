@@ -6,7 +6,6 @@ Things that aren't in the current milestone. Nothing here gets built until it's 
 - Switch quick slots with the mouse wheel.
 - Open the router port automatically (UPnP) so friends elsewhere can join.
 - Walking animations and a list of who is playing.
-- Paint pictures on the faces of parts.
 - Weld a fallen piece back onto a build.
 - A key to paint a part with the look of the one you copied.
 - Repair, wear and sounds for machines.
@@ -15,3 +14,5 @@ Things that aren't in the current milestone. Nothing here gets built until it's 
 - Weigh down or tie loads to a vehicle.
 - Change something while it moves.
 - Ask which place to go to on a map in creative mode.
+- Order materials for a blueprint from chests nearby.
+- Notice when someone saves a locked blueprint again as their own.

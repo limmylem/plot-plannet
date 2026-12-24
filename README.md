@@ -82,10 +82,18 @@ Build on the orange side of a joint, a motor or a vehicle stand, then press **E*
 and again to put it back. Press **L** twice for signal wires, from a lever, button, keypad, sensor or
 logic part to what it should run. **Q** chooses the input. **E** on a seat sits down.
 
+## Your own items, blueprints and pictures
+
+Place a **design bench**, build on top of it, and press **E** on it to turn that into an item. **K** saves
+selected parts (**X**) as a blueprint, places it, sells it, or writes it to a `.plotbp` file. Look at a
+blueprint that's being built and press **E** to put in materials. To paint, press **P** in building mode,
+choose **Picture** and click a flat side.
+
 ## Creative mode
 
 Press **N** to turn it on, or choose it for a new world. It has every item, free building, flying with
-**F**, the time of day, places to go, and a ready-made kart, lift and secret door.
+**F**, the time of day, places to go, a ready-made kart,
+lift and secret door, and a sword, drill, chair and backpack.
 
 ## Plots and money
 
