@@ -1,7 +1,9 @@
 {
  "format": 1,
  "units_per_m3": 20,
- "smallest_m": 0.01,
+ "scroll_per_step": 1.0,
+  "scroll_pause_s": 0.3,
+  "smallest_m": 0.01,
  "largest_m": 8,
  "most_points": 24,
  "most_cuts": 16,

@@ -69,6 +69,8 @@ To check the speed with 4,000 parts in one chunk, which takes about a minute, us
 
 Press **B**. The panel at the bottom lists every key. **P** opens shapes, materials and colours. On a
 Mac, Cmd works like Ctrl. Parts lock to a grid and to the parts beside them. **G** changes the grid.
+Scroll, on a wheel or trackpad, or press the **up** and **down arrows** to change the size, and **Q** for another
+side.
 
 ## Machines and power
 

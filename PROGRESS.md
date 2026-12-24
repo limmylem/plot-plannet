@@ -399,6 +399,7 @@ The owner confirmed that it works.
 - Pictures of 256 × 256 pixels on any flat side: brush, line, fill, text and eraser.
 - Creative mode gives a ready-made sword, drill, chair and backpack.
 - Older saves open. The save format is now 7.
+- Since 0.8.1, sizes also change with a Mac's trackpad or Magic Mouse, and with the up and down arrows.
 
 ### Known limits
 

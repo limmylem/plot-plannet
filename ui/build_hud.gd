@@ -5,7 +5,7 @@ extends PanelContainer
 
 const REFRESH_SECONDS: float = 0.1
 const KEYS: String = (
-	"Left / right mouse: Place / remove     Wheel: Size     Q: Other side     R T Y: Turn (Shift: back)\n"
+	"Left / right mouse: Place / remove     Scroll or Up / Down: Size     Q: Other side     R T Y: Turn (Shift: back)\n"
 	+ "1-9: Shape     P: Shapes, materials, paint     G: Grid     C: Cut a hole     M: Mirror     F: Fly (Space / Ctrl)\n"
 	+ "X: Select     Ctrl+C / V: Copy / paste     Ctrl+Z / Y: Undo / redo     L: Cable, signal wire     K: Blueprints     B: Close"
 )

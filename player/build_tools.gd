@@ -72,6 +72,9 @@ var _grid_at: Vector3 = Vector3.ZERO
 var _shown: Array = []
 var _shown_hole: Dictionary = {}
 var _since_check: float = 0.0
+## How far a trackpad was scrolled since the last step, and seconds since then.
+var _scrolled: float = 0.0
+var _since_scroll: float = 0.0
 var _hold_seconds: float = 0.0
 ## The turning key being held. A key pressed together with Ctrl never counts.
 var _turning: String = ""
@@ -306,13 +309,15 @@ func _use_key(event: InputEvent) -> bool:
 		if event.is_action_pressed("slot_%d" % (i + 1)):
 			choose_shape(Parts.shapes().keys()[i])
 			return true
-	if event.is_action_pressed("use"):
+	if event is InputEventPanGesture:
+		_scroll((event as InputEventPanGesture).delta.y)
+	elif event.is_action_pressed("use"):
 		_world.answer(click())
 	elif event.is_action_pressed("remove"):
 		_world.answer(remove())
-	elif event.is_action_pressed("bigger", false):
+	elif event.is_action_pressed("bigger", false) or event.is_action_pressed("size_up", true):
 		resize(1)
-	elif event.is_action_pressed("smaller", false):
+	elif event.is_action_pressed("smaller", false) or event.is_action_pressed("size_down", true):
 		resize(-1)
 	elif event.is_action_pressed("next_side") and tool == Tool.WIRE:
 		_port += 1
@@ -336,7 +341,20 @@ func _use_key(event: InputEvent) -> bool:
 	return true
 
 
+# A Mac's trackpad and Magic Mouse have no wheel. They send many small movements,
+# so a few of them together count as one notch. Up is below zero.
+func _scroll(amount: float) -> void:
+	if _since_scroll > float(_rules["scroll_pause_s"]) or amount * _scrolled < 0.0:
+		_scrolled = 0.0
+	_since_scroll = 0.0
+	_scrolled += amount
+	if absf(_scrolled) >= float(_rules["scroll_per_step"]):
+		resize(-1 if _scrolled > 0.0 else 1)
+		_scrolled = 0.0
+
+
 func _process(delta: float) -> void:
+	_since_scroll += delta
 	if not is_on or not _world.is_loaded:
 		return
 	if _world.player.is_flying and not _may_fly():

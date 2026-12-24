@@ -31,6 +31,8 @@
     "box_select": "X",
     "cut": "C",
     "next_side": "Q",
+    "size_up": "Up",
+    "size_down": "Down",
     "fly": "F",
     "cable": "L",
     "creative": "N",

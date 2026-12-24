@@ -660,3 +660,30 @@ func test_a_fallen_part_can_vanish_while_it_is_looked_at() -> void:
 	tools.set_on(true)
 	assert_eq(tools.aimed_part(), {}, "build mode starts by looking again")
 	assert_eq(tools.plan, [])
+
+
+func test_the_size_changes_with_wheel_trackpad_and_arrows() -> void:
+	tools.set_on(true)
+	tools.choose_shape("block")
+	var width: Callable = func() -> float: return tools.draft["size"][tools.side]
+	var first: float = width.call()
+	for way: int in [1, -1]:
+		var pan: InputEventPanGesture = InputEventPanGesture.new()
+		pan.delta = Vector2(0, -0.25 * way)
+		for i: int in 3:
+			assert_true(tools._use_key(pan))
+		assert_almost_eq(float(width.call()), first if way > 0 else first + tools.grid, 0.0001, "not yet a full step")
+		tools._use_key(pan)
+		assert_almost_eq(float(width.call()), first + tools.grid if way > 0 else first, 0.0001, "one step")
+	for button: int in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		var wheel: InputEventMouseButton = InputEventMouseButton.new()
+		wheel.button_index = button as MouseButton
+		wheel.pressed = true
+		tools._use_key(wheel)
+		assert_almost_eq(float(width.call()), first + (tools.grid if button == MOUSE_BUTTON_WHEEL_UP else 0.0), 0.0001)
+	for code: Key in [KEY_UP, KEY_DOWN]:
+		var key: InputEventKey = InputEventKey.new()
+		key.physical_keycode = code
+		key.pressed = true
+		tools._use_key(key)
+		assert_almost_eq(float(width.call()), first + (tools.grid if code == KEY_UP else 0.0), 0.0001)
